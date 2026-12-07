@@ -1,6 +1,6 @@
-# Lumina Launcher
+# Axis
 
-**Lumina Launcher** 是一款基于 **Tauri 2.0 (Rust) + React + TypeScript + Tailwind CSS v4** 构建的跨平台、先锋工业战术控制台风格 Minecraft 启动器。
+**Axis** 是一款基于 **Tauri 2.0 (Rust) + React + TypeScript + Tailwind CSS v4** 构建的跨平台、先锋工业战术控制台风格 Minecraft 启动器。
 
 ## 核心特性
 

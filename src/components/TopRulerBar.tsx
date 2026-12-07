@@ -66,12 +66,12 @@ export function TopRulerBar({
         className="flex items-center gap-2.5 px-4 border-r border-[var(--border-hairline)] shrink-0"
       >
         <div className="w-5 h-5 bg-[var(--signal)] text-[var(--signal-ink)] chamfer-sm flex items-center justify-center font-mono-tech text-[11px] font-extrabold">
-          L
+          A
         </div>
         <div className="leading-none">
-          <div className="text-xs font-bold tracking-[0.14em] uppercase">LUMINA</div>
+          <div className="text-xs font-bold tracking-[0.14em] uppercase">AXIS</div>
           <div className="text-[9px] font-mono-tech text-[var(--text-muted)] tracking-widest mt-0.5">
-            SYS // 0.1
+            SYS // 0.2
           </div>
         </div>
       </div>

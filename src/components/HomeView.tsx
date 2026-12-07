@@ -179,7 +179,7 @@ export function HomeView({
             </div>
             <div className="space-y-3 max-w-lg">
               <h1 className="text-3xl font-extrabold tracking-tight">
-                欢迎使用 Lumina Launcher
+                欢迎使用 Axis
               </h1>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 当前实例库为空。你可以立即创建一个全新的隔离 Minecraft 实例（自动拉取 929+ 全量官方/镜像版本），或直接扫描导入本机已有的 `.minecraft` 目录。

@@ -220,7 +220,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-panel-alt)] flex items-center justify-between text-[10px] font-mono-tech text-[var(--text-muted)]">
           <span>↑↓ 选择 · ENTER 执行 · ESC 关闭</span>
-          <span>LUMINA COMMAND DECK</span>
+          <span>AXIS COMMAND DECK</span>
         </div>
       </div>
     </div>

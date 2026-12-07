@@ -1,4 +1,4 @@
-# Lumina Launcher Roadmap
+# Axis Roadmap
 
 ## v0.3 — 现代 Mod 加载器真安装 + 本地磁盘全量真管理
 - [ ] **现代加载器真实安装（1.20.1+）**
