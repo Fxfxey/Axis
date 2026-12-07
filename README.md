@@ -43,9 +43,21 @@ npm run tauri build
 lumina-launcher/
 ├── src/
 │   ├── components/       # TopRulerBar, CommandDock, HomeView, InstancesView, CreateInstancePanel, DiscoverView, SkinStudioView, SkinViewer3D, CommandPalette, ExtrasViews
-│   ├── services/         # launcherApi.ts (Tauri/Browser 双模式 + Modrinth/Mojang/BMCLAPI), crashAnalyzer.ts
+│   ├── services/         # launcherApi.ts (Tauri/Browser 双模式 + Modrinth/Mojang/BMCLAPI), crashAnalyzer.ts, armorRenderer.ts
 │   └── data/             # mockData.ts
 └── src-tauri/
     ├── icons/            # 32x32.png, 128x128.png, 128x128@2x.png, icon.ico
-    └── src/              # lib.rs, models.rs, mirrors.rs, java.rs, downloader.rs, install.rs, launcher.rs, auth.rs, store.rs
+    └── src/              # lib.rs, models.rs, mirrors.rs, java.rs, downloader.rs, install.rs, launcher.rs, auth.rs, store.rs, fs_ops.rs
 ```
+
+## 开源致谢与协议
+
+- 本项目基于 **[MIT License](./LICENSE)** 开源，所依赖的第三方开源库列表见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+- 特别致谢 `Tauri`、`skinview3d`、`Three.js`、`Modrinth API`、`BMCLAPI`，以及在交互与生态体验上给予灵感的优秀社区项目（`Prism Launcher`、`Modrinth App`、`Axolotl Launcher`、`HMCL`）。
+
+## 免责声明
+
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+>
+> 本项目为社区独立开发的第三方启动器，与 Mojang AB 或 Microsoft 无任何官方关联；Minecraft 名称、品牌及游戏资源版权均归 Mojang AB / Microsoft 所有。
+

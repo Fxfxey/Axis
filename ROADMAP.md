@@ -9,6 +9,7 @@
   - [ ] Mod 一键真更新：计算本地 `.jar` SHA1 并调用 Modrinth `version_files/update` 接口检测与更新
   - [ ] 存档真实管理：扫描 `saves/` 世界列表并支持一键 `.zip` 备份
   - [ ] 截图原图画廊：通过 Tauri Asset 协议真实渲染 `screenshots/*.png` 高清原图
+  - [ ] 游戏原版贴图合规化：将 `public/mc-assets/` 移出 Git 仓库，改为运行时由 Rust 从本机已下载的 Minecraft JAR 动态提取缓存
 
 ## v0.4 — 账号认证完全闭环 + Java 自动下载 + 配置落盘
 - [ ] 微软 OAuth2 设备码自动轮询、`XBL → XSTS → Minecraft Token` 换取与静默续期
