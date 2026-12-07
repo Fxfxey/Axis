@@ -1,0 +1,765 @@
+import { useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Gauge,
+  Globe,
+  Plus,
+  Radio,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  AccountItem,
+  InstanceItem,
+  JavaRuntime,
+  LogEntry,
+  ScreenshotItem,
+} from "@/data/mockData";
+import { SkinViewer3D } from "@/components/SkinViewer3D";
+import { analyzeCrashLog } from "@/services/crashAnalyzer";
+import { benchmarkMirrors } from "@/services/launcherApi";
+import { cn } from "@/lib/utils";
+
+/* ==================== 1. Screenshots Archive ==================== */
+export function ScreenshotsView({
+  screenshots,
+  instances,
+  onNotify,
+}: {
+  screenshots: ScreenshotItem[];
+  instances: InstanceItem[];
+  onNotify: (msg: string) => void;
+}) {
+  const [filterInst, setFilterInst] = useState("all");
+  const [preview, setPreview] = useState<ScreenshotItem | null>(null);
+
+  const list =
+    filterInst === "all"
+      ? screenshots
+      : screenshots.filter((s) => s.instanceId === filterInst);
+
+  return (
+    <div className="space-y-4 pb-8">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+        <div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+            04 // VISUAL CAPTURE ARCHIVE
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">影像档案</h1>
+        </div>
+
+        <select
+          value={filterInst}
+          onChange={(e) => setFilterInst(e.target.value)}
+          className="h-8.5 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)]"
+        >
+          <option value="all">全部实例 ({screenshots.length})</option>
+          {instances.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {list.length === 0 ? (
+        <div className="p-12 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] font-mono-tech text-xs text-[var(--text-muted)]">
+          NO CAPTURES // 暂无本地截图（在游戏内按 F2 截图后自动扫描显示）
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {list.map((shot, idx) => (
+            <div
+              key={shot.id}
+              onClick={() => setPreview(shot)}
+              className="group border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] transition-colors cursor-pointer"
+            >
+              <div className="aspect-video relative bg-[var(--bg-canvas)] flex items-center justify-center">
+                <span className="font-mono-tech text-xs text-[var(--text-muted)]">
+                  {shot.title}
+                </span>
+                <span className="absolute top-2.5 left-2.5 px-1.5 py-0.5 bg-black/65 font-mono-tech text-[10px] text-zinc-200 border border-white/15">
+                  IMG_0{idx + 1} · {shot.resolution}
+                </span>
+              </div>
+              <div className="p-3.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold truncate">{shot.title}</div>
+                  <div className="text-[11px] font-mono-tech text-[var(--text-muted)] truncate mt-0.5">
+                    {shot.instanceName}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {preview && (
+        <div
+          onClick={() => setPreview(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
+          >
+            <div className="aspect-video relative" style={{ backgroundImage: preview.gradient }}>
+              <button
+                onClick={() => setPreview(null)}
+                className="absolute top-3 right-3 w-8 h-8 bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex items-center justify-between">
+              <div>
+                <div className="text-base font-bold">{preview.title}</div>
+                <div className="text-xs font-mono-tech text-[var(--text-muted)]">
+                  {preview.instanceName} // {preview.shader} // {preview.resolution}
+                </div>
+              </div>
+              <button
+                onClick={() => onNotify(`已复制「${preview.title}」到剪贴板`)}
+                className="h-8.5 px-4 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                复制原图
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==================== 2. Multiplayer P2P Tunnel ==================== */
+export function MultiplayerView({ onNotify }: { onNotify: (msg: string) => void }) {
+  const [roomActive, setRoomActive] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
+  const roomCode = "LMNA-8492-X7Q";
+
+  return (
+    <div className="space-y-4 pb-8">
+      <div className="border-b border-[var(--border-hairline)] pb-4">
+        <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+          05 // P2P ENCRYPTED LAN TUNNEL
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">联机隧道</h1>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center">
+                <Radio className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold">建立主机隧道</h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  自动监听游戏内局域网端口并穿透 NAT
+                </p>
+              </div>
+            </div>
+            <span
+              className={cn(
+                "font-mono-tech text-[10px] px-2 py-0.5 border",
+                roomActive
+                  ? "border-[var(--signal)] bg-[var(--signal-soft)] font-bold"
+                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
+              )}
+            >
+              {roomActive ? "ONLINE · 18ms" : "STANDBY"}
+            </span>
+          </div>
+
+          {roomActive ? (
+            <div className="space-y-3">
+              <div className="p-3.5 bg-[var(--bg-canvas)] border border-[var(--signal)] flex items-center justify-between">
+                <div>
+                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">
+                    INVITE_CODE // 房间密钥
+                  </div>
+                  <div className="text-xl font-mono-tech font-extrabold tracking-widest mt-0.5">
+                    {roomCode}
+                  </div>
+                </div>
+                <button
+                  onClick={() => onNotify(`已复制联机邀请码：${roomCode}`)}
+                  className="h-8.5 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  复制密钥
+                </button>
+              </div>
+              <div className="text-xs text-[var(--text-secondary)] flex items-center justify-between">
+                <span className="flex items-center gap-1.5 font-mono-tech text-[11px]">
+                  <Users className="w-3.5 h-3.5" />
+                  等待好友通过邀请码接入（需配置中继/穿透服务）
+                </span>
+                <button
+                  onClick={() => {
+                    setRoomActive(false);
+                    onNotify("已关闭本地联机房间");
+                  }}
+                  className="text-rose-400 hover:underline text-xs cursor-pointer"
+                >
+                  关闭房间
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setRoomActive(true);
+                onNotify("已建立 P2P 联机隧道，等待游戏开放局域网端口");
+              }}
+              className="w-full h-10 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold cursor-pointer"
+            >
+              建立 P2P 联机房间
+            </button>
+          )}
+        </div>
+
+        <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center">
+              <Globe className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold">接入好友房间</h2>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                输入邀请码后自动映射到本地 `127.0.0.1` 局域网列表
+              </p>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value)}
+              placeholder="输入密钥，例如 LMNA-8492-X7Q"
+              className="flex-1 h-10 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+            />
+            <button
+              onClick={() => {
+                if (!joinCode.trim()) {
+                  onNotify("请输入好友邀请码");
+                  return;
+                }
+                onNotify(`正在连接 ${joinCode.trim()}，映射至 127.0.0.1:25565`);
+              }}
+              className="h-10 px-5 border border-[var(--border-strong)] hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] hover:border-transparent text-xs font-bold cursor-pointer transition-colors"
+            >
+              接入
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 3. Accounts & 3D Skin Studio ==================== */
+export function AccountsView({
+  accounts,
+  activeAccountId,
+  onSelectAccount,
+  onAddOfflineAccount,
+  onUpdateAccountSkin,
+  onNotify,
+}: {
+  accounts: AccountItem[];
+  activeAccountId: string;
+  onSelectAccount: (id: string) => void;
+  onAddOfflineAccount: (username: string) => void;
+  onUpdateAccountSkin: (
+    accountId: string,
+    patch: { skinDataUrl?: string; skinModel?: "default" | "slim" }
+  ) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [offlineName, setOfflineName] = useState("");
+  const [skinAnim, setSkinAnim] = useState<"idle" | "walk" | "run">("walk");
+  const skinFileRef = useRef<HTMLInputElement | null>(null);
+  const active = accounts.find((a) => a.id === activeAccountId) ?? accounts[0];
+  const currentModel = active.skinModel ?? "default";
+
+  const handleSkinUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onUpdateAccountSkin(active.id, { skinDataUrl: reader.result });
+        onNotify(`已加载本地皮肤：${file.name}`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="space-y-4 pb-8">
+      <div className="border-b border-[var(--border-hairline)] pb-4">
+        <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+          OPERATOR // IDENTITY & WEBGL 3D SKIN STUDIO
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">账号与 3D 皮肤</h1>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        {/* Real Interactive WebGL 3D Skin Stage */}
+        <div className="lg:col-span-2 border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 flex flex-col items-center justify-between gap-4">
+          <div className="w-full flex items-center justify-between text-xs">
+            <span className="font-bold">{active.username}</span>
+            <span className="font-mono-tech text-[10px] px-2 py-0.5 bg-[var(--signal-soft)] border border-[var(--border-hairline)]">
+              {currentModel === "slim" ? "ALEX (纤细)" : "STEVE (标准)"}
+            </span>
+          </div>
+
+          <div className="w-full flex items-center justify-center bg-[var(--bg-canvas)] border border-[var(--border-hairline)] relative py-2">
+            <div className="absolute top-2 left-2.5 font-mono-tech text-[9px] text-[var(--text-muted)] pointer-events-none">
+              DRAG TO ROTATE 360°
+            </div>
+            <SkinViewer3D
+              width={230}
+              height={270}
+              skinDataUrl={active.skinDataUrl}
+              skinPrimary={active.skinPrimary}
+              skinSecondary={active.skinSecondary}
+              skinEyes={active.skinEyes}
+              model={currentModel}
+              animate
+              autoRotate
+              interactive
+              className="cursor-grab active:cursor-grabbing"
+            />
+          </div>
+
+          {/* Animation & Model Controls */}
+          <div className="w-full flex items-center justify-between gap-2">
+            <div className="flex border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              {(
+                [
+                  { id: "idle", label: "待机" },
+                  { id: "walk", label: "行走" },
+                  { id: "run", label: "奔跑" },
+                ] as const
+              ).map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setSkinAnim(a.id)}
+                  className={cn(
+                    "h-7 px-2.5 text-[11px] cursor-pointer transition-colors",
+                    skinAnim === a.id
+                      ? "bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={() =>
+                onUpdateAccountSkin(active.id, {
+                  skinModel: currentModel === "default" ? "slim" : "default",
+                })
+              }
+              className="h-7 px-2.5 border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[11px] font-mono-tech cursor-pointer"
+            >
+              切换臂型
+            </button>
+          </div>
+
+          <div className="w-full flex gap-2">
+            <input
+              ref={skinFileRef}
+              type="file"
+              accept="image/png"
+              onChange={handleSkinUpload}
+              className="hidden"
+            />
+            <button
+              onClick={() => skinFileRef.current?.click()}
+              className="flex-1 h-9 border border-[var(--border-strong)] hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] hover:border-transparent text-xs font-bold transition-colors cursor-pointer"
+            >
+              上传本地皮肤 (.png)
+            </button>
+            <button
+              onClick={() => {
+                onUpdateAccountSkin(active.id, { skinDataUrl: undefined });
+                onNotify("已重置为默认皮肤纹理");
+              }}
+              className="h-9 px-3 border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              title="还原默认皮肤"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Account Roster */}
+        <div className="lg:col-span-3 space-y-4">
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] divide-y divide-[var(--border-hairline)]">
+            {accounts.map((acc) => {
+              const selected = acc.id === active.id;
+              return (
+                <div
+                  key={acc.id}
+                  onClick={() => onSelectAccount(acc.id)}
+                  className={cn(
+                    "p-3.5 flex items-center justify-between cursor-pointer transition-colors relative",
+                    selected ? "bg-[var(--signal-soft)]" : "hover:bg-[var(--bg-hover)]"
+                  )}
+                >
+                  {selected && (
+                    <span className="absolute left-0 inset-y-0 w-[3px] bg-[var(--signal)]" />
+                  )}
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-8 h-8 border border-white/20"
+                      style={{ backgroundColor: acc.skinPrimary }}
+                    />
+                    <div>
+                      <div className="text-sm font-bold">{acc.username}</div>
+                      <div className="text-[11px] font-mono-tech text-[var(--text-muted)]">
+                        {acc.type === "microsoft"
+                          ? "MICROSOFT OAUTH2 // 正版验证"
+                          : acc.type === "authlib"
+                          ? `AUTHLIB-INJECTOR // ${acc.serverName}`
+                          : "LOCAL // 离线模式"}
+                      </div>
+                    </div>
+                  </div>
+                  {selected && (
+                    <span className="font-mono-tech text-[11px] font-bold flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" /> ACTIVE
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 space-y-3">
+            <div className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+              ADD_CREDENTIAL // 添加认证账号
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                onClick={() => onNotify("已呼出微软 OAuth2 设备码登录（Phase 2 接入）")}
+                className="h-10 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                微软正版登录
+              </button>
+              <button
+                onClick={() => onNotify("已打开 Authlib-Injector 服务器配置（支持 LittleSkin）")}
+                className="h-10 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Globe className="w-4 h-4" />
+                外置登录 (LittleSkin)
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={offlineName}
+                onChange={(e) => setOfflineName(e.target.value)}
+                placeholder="输入离线用户名..."
+                className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+              />
+              <button
+                onClick={() => {
+                  if (!offlineName.trim()) return;
+                  onAddOfflineAccount(offlineName.trim());
+                  setOfflineName("");
+                }}
+                className="h-9 px-3.5 border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                创建离线
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 4. Live Console & Crash Analyzer ==================== */
+export function ConsoleView({
+  logs,
+  onImportLogText,
+  onClearLogs,
+}: {
+  logs: LogEntry[];
+  onImportLogText: (filename: string, text: string) => void;
+  onClearLogs: () => void;
+}) {
+  const logFileRef = useRef<HTMLInputElement | null>(null);
+  const fullText = logs.map((l) => l.message).join("\n");
+  const diagnoses = analyzeCrashLog(fullText);
+
+  const handleLogFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onImportLogText(file.name, reader.result);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  return (
+    <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const f = e.dataTransfer.files?.[0];
+        if (f) handleLogFile(f);
+      }}
+      className="space-y-4 pb-8 flex flex-col h-full"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+        <div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+            06 // REALTIME TELEMETRY & CRASH DIAGNOSTICS
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">实时日志与崩溃诊断</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            ref={logFileRef}
+            type="file"
+            accept=".log,.txt"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleLogFile(f);
+            }}
+            className="hidden"
+          />
+          <button
+            onClick={() => logFileRef.current?.click()}
+            className="h-8.5 px-3 border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium cursor-pointer"
+          >
+            导入 / 拖入 crash-report
+          </button>
+          <button
+            onClick={onClearLogs}
+            className="h-8.5 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs cursor-pointer"
+          >
+            清空终端
+          </button>
+        </div>
+      </div>
+
+      {diagnoses.length > 0 && (
+        <div className="space-y-2.5">
+          {diagnoses.map((d) => (
+            <div
+              key={d.code}
+              className="border-l-4 border-l-rose-500 border border-rose-500/35 bg-rose-500/10 p-4 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <div className="font-bold text-rose-300 flex items-center gap-2">
+                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-rose-500/20">
+                    {d.code}
+                  </span>
+                  <span>{d.title}</span>
+                </div>
+                <div className="text-[var(--text-secondary)]">原因：{d.cause}</div>
+                <div className="text-[var(--text-primary)] font-medium">建议：{d.suggestion}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex-1 min-h-[340px] border border-[var(--border-hairline)] bg-[#07080a] p-4 font-mono-tech text-xs overflow-y-auto lumina-scroll space-y-1.5">
+        {logs.map((entry) => (
+          <div key={entry.id} className="leading-relaxed flex gap-2">
+            <span className="text-zinc-500 shrink-0">[{entry.time}]</span>
+            <span
+              className={cn(
+                "shrink-0 font-bold",
+                entry.level === "ERROR"
+                  ? "text-rose-400"
+                  : entry.level === "WARN"
+                  ? "text-[#d9ff00]"
+                  : "text-emerald-400"
+              )}
+            >
+              [{entry.level}]
+            </span>
+            <span className="text-zinc-400 shrink-0">[{entry.thread}]</span>
+            <span className="text-zinc-200 break-all">{entry.message}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== 5. Global System Settings ==================== */
+export function SettingsView({
+  javas,
+  onInstallJava,
+  onRescanJavas,
+  mirror,
+  onChangeMirror,
+  onNotify,
+}: {
+  javas: JavaRuntime[];
+  onInstallJava: (id: string) => void;
+  onRescanJavas: () => void;
+  mirror: string;
+  onChangeMirror: (m: string) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [testing, setTesting] = useState(false);
+  const [latencies, setLatencies] = useState<Record<string, string>>({
+    BMCLAPI: "待测速",
+    Official: "待测速",
+  });
+
+  const runSpeedTest = async () => {
+    setTesting(true);
+    const results = await benchmarkMirrors();
+    const next: Record<string, string> = {};
+    for (const r of results) {
+      next[r.id] = r.ok && r.latencyMs !== null ? `${r.latencyMs} ms` : "超时";
+    }
+    setLatencies(next);
+    setTesting(false);
+    const fastest = results
+      .filter((r) => r.ok && r.latencyMs !== null)
+      .sort((a, b) => (a.latencyMs ?? 9999) - (b.latencyMs ?? 9999))[0];
+    if (fastest) {
+      onNotify(`真实测速完成：${fastest.id} 最快 (${fastest.latencyMs} ms)`);
+    } else {
+      onNotify("节点测速未连通，请检查网络");
+    }
+  };
+
+  return (
+    <div className="space-y-5 pb-8 max-w-3xl">
+      <div className="border-b border-[var(--border-hairline)] pb-4">
+        <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+          07 // SYSTEM & RUNTIME CONFIGURATION
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">系统设置</h1>
+      </div>
+
+      {/* Mirror Speed Benchmark */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold">下载镜像节点</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              国内网络优先走 BMCLAPI 镜像，校验失败自动回退官方源
+            </p>
+          </div>
+          <button
+            onClick={runSpeedTest}
+            disabled={testing}
+            className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-mono-tech flex items-center gap-1.5 cursor-pointer"
+          >
+            <Gauge className={cn("w-3.5 h-3.5", testing && "animate-spin")} />
+            {testing ? "PING..." : "测速"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[
+            { id: "BMCLAPI", label: "BMCLAPI 国内加速", desc: "全量加速原版 / Fabric / Forge / NeoForge" },
+            { id: "Official", label: "Mojang 官方源", desc: "直连 piston-meta.mojang.com" },
+          ].map((m) => (
+            <button
+              key={m.id}
+              onClick={() => onChangeMirror(m.id)}
+              className={cn(
+                "p-3.5 border text-left transition-colors cursor-pointer relative",
+                mirror === m.id
+                  ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold">{m.label}</span>
+                <span className="font-mono-tech text-[11px] font-bold">{latencies[m.id]}</span>
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1">{m.desc}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Java Runtimes */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold">Java 运行时矩阵</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              按游戏版本自动匹配 Java 8 / 17 / 21，缺失环境可一键拉取
+            </p>
+          </div>
+          <button
+            onClick={onRescanJavas}
+            className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-mono-tech flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            重新扫描
+          </button>
+        </div>
+
+        <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)]">
+          {javas.map((j) => (
+            <div
+              key={j.id}
+              className="p-3.5 bg-[var(--bg-canvas)] flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-tech text-xs font-bold">{j.version}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                    {j.recommendedFor}
+                  </span>
+                </div>
+                <div className="text-[11px] font-mono-tech text-[var(--text-muted)] truncate mt-0.5">
+                  {j.path}
+                </div>
+              </div>
+              {j.installed ? (
+                <span className="font-mono-tech text-[11px] text-emerald-400 flex items-center gap-1 shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> READY
+                </span>
+              ) : (
+                <button
+                  onClick={() => onInstallJava(j.id)}
+                  className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  自动安装
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

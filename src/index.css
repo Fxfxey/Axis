@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #090a0c;
+  --bg-panel: #101216;
+  --bg-panel-alt: #15181e;
+  --bg-hover: #1b1f27;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --text-primary: #f2f4f7;
+  --text-secondary: #9aa3b2;
+  --text-muted: #5f6878;
+  --signal: #d9ff00;
+  --signal-ink: #090a0c;
+  --signal-soft: rgba(217, 255, 0, 0.11);
+  --dot-grid: rgba(255, 255, 255, 0.055);
+  --scrollbar-thumb: rgba(148, 163, 184, 0.35);
+  --scrollbar-track: transparent;
+}
+
+:root.light {
+  color-scheme: light;
+  --bg-canvas: #eaedf0;
+  --bg-panel: #f5f7f9;
+  --bg-panel-alt: #e3e7ec;
+  --bg-hover: #dbe0e6;
+  --border-hairline: rgba(13, 16, 21, 0.12);
+  --border-strong: rgba(13, 16, 21, 0.28);
+  --text-primary: #0d1015;
+  --text-secondary: #434d5b;
+  --text-muted: #6c7788;
+  --signal: #c2e500;
+  --signal-ink: #0d1015;
+  --signal-soft: rgba(194, 229, 0, 0.26);
+  --dot-grid: rgba(13, 16, 21, 0.085);
+  --scrollbar-thumb: rgba(71, 85, 105, 0.42);
+  --scrollbar-track: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  accent-color: var(--signal);
+}
+
+.font-mono-tech {
+  font-family: "JetBrains Mono", "Cascadia Mono", "Fira Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.dot-matrix {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.chamfer {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% 100%,
+    14px 100%,
+    0 calc(100% - 14px)
+  );
+}
+
+.chamfer-sm {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}
+
+.hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(0, 0, 0, 0.14) 6px,
+    rgba(0, 0, 0, 0.14) 12px
+  );
+}
+
+.lumina-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .lumina-scroll {
+    scrollbar-width: auto;
+  }
+  .lumina-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .lumina-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+  }
+  .lumina-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+.glass-industrial {
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+}
+
+@keyframes floatRig {
+  0%, 100% {
+    transform: translateY(0px) rotateY(-14deg);
+  }
+  50% {
+    transform: translateY(-5px) rotateY(14deg);
+  }
+}
+
+.skin-stage {
+  perspective: 650px;
+}
+
+.skin-rig {
+  transform-style: preserve-3d;
+  animation: floatRig 6s ease-in-out infinite;
+}

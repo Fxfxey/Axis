@@ -1,0 +1,88 @@
+use crate::models::{MirrorLatency, VersionManifest};
+use reqwest::Client;
+use std::time::{Duration, Instant};
+
+pub const BMCLAPI_MANIFEST: &str =
+    "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json";
+pub const OFFICIAL_MANIFEST: &str =
+    "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+
+/// Rewrite official Mojang URLs to BMCLAPI when mirror is enabled.
+pub fn rewrite_url(url: &str, mirror: &str) -> String {
+    if mirror != "BMCLAPI" {
+        return url.to_string();
+    }
+    url.replace("https://launchermeta.mojang.com", "https://bmclapi2.bangbang93.com")
+        .replace("https://launcher.mojang.com", "https://bmclapi2.bangbang93.com")
+        .replace("https://piston-meta.mojang.com", "https://bmclapi2.bangbang93.com")
+        .replace("https://piston-data.mojang.com", "https://bmclapi2.bangbang93.com")
+        .replace("https://resources.download.minecraft.net", "https://bmclapi2.bangbang93.com/assets")
+        .replace("https://libraries.minecraft.net", "https://bmclapi2.bangbang93.com/maven")
+}
+
+pub async fn ping_all_mirrors() -> Vec<MirrorLatency> {
+    let client = Client::builder()
+        .timeout(Duration::from_secs(6))
+        .user_agent("LuminaLauncher/0.2.0")
+        .build()
+        .unwrap_or_default();
+
+    let targets = vec![
+        ("BMCLAPI", "BMCLAPI 国内加速", BMCLAPI_MANIFEST),
+        ("Official", "Mojang 官方源", OFFICIAL_MANIFEST),
+    ];
+
+    let mut results = Vec::new();
+    for (id, name, url) in targets {
+        let start = Instant::now();
+        let resp = client.head(url).send().await;
+        match resp {
+            Ok(r) if r.status().is_success() || r.status().is_redirection() => {
+                results.push(MirrorLatency {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    latency_ms: Some(start.elapsed().as_millis()),
+                    ok: true,
+                });
+            }
+            _ => {
+                results.push(MirrorLatency {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    latency_ms: None,
+                    ok: false,
+                });
+            }
+        }
+    }
+    results
+}
+
+pub async fn fetch_version_manifest(mirror: &str) -> Result<VersionManifest, String> {
+    let client = Client::builder()
+        .timeout(Duration::from_secs(12))
+        .user_agent("LuminaLauncher/0.2.0")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let primary = if mirror == "BMCLAPI" {
+        BMCLAPI_MANIFEST
+    } else {
+        OFFICIAL_MANIFEST
+    };
+
+    match client.get(primary).send().await {
+        Ok(resp) if resp.status().is_success() => resp
+            .json::<VersionManifest>()
+            .await
+            .map_err(|e| format!("解析版本清单失败: {e}")),
+        _ => client
+            .get(OFFICIAL_MANIFEST)
+            .send()
+            .await
+            .map_err(|e| format!("拉取官方版本清单失败: {e}"))?
+            .json::<VersionManifest>()
+            .await
+            .map_err(|e| format!("解析官方版本清单失败: {e}")),
+    }
+}
