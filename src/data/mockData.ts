@@ -25,6 +25,13 @@ export interface ModItem {
   latestVersion?: string;
   dependencies?: string[];
   description: string;
+  filename?: string;
+  sha1?: string;
+  sizeBytes?: number;
+  path?: string;
+  updateDownloadUrl?: string;
+  updateFilename?: string;
+  updateSha1?: string;
 }
 
 export interface WorldSave {
@@ -34,6 +41,10 @@ export interface WorldSave {
   lastPlayed: string;
   size: string;
   seed: string;
+  folderName?: string;
+  path?: string;
+  iconPath?: string;
+  sizeBytes?: number;
 }
 
 export interface InstanceItem {
@@ -100,6 +111,7 @@ export interface ScreenshotItem {
   shader: string;
   gradient: string;
   path?: string;
+  modifiedMs?: number;
 }
 
 export interface DownloadTask {

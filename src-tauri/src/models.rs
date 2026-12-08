@@ -46,6 +46,8 @@ pub struct LaunchRequest {
     pub instance_id: String,
     pub mc_version: String,
     pub loader: String,
+    #[serde(default)]
+    pub loader_version: Option<String>,
     pub java_path: String,
     pub memory_mb: u32,
     pub username: String,
@@ -54,6 +56,8 @@ pub struct LaunchRequest {
     pub auth_type: String,
     pub authlib_server: Option<String>,
     pub external_dir_path: Option<String>,
+    #[serde(default)]
+    pub mirror: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

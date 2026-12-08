@@ -7,7 +7,7 @@ pub const BMCLAPI_MANIFEST: &str =
 pub const OFFICIAL_MANIFEST: &str =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-/// Rewrite official Mojang URLs to BMCLAPI when mirror is enabled.
+/// Rewrite official Mojang & Mod Loader Maven URLs to BMCLAPI when mirror is enabled.
 pub fn rewrite_url(url: &str, mirror: &str) -> String {
     if mirror != "BMCLAPI" {
         return url.to_string();
@@ -18,6 +18,11 @@ pub fn rewrite_url(url: &str, mirror: &str) -> String {
         .replace("https://piston-data.mojang.com", "https://bmclapi2.bangbang93.com")
         .replace("https://resources.download.minecraft.net", "https://bmclapi2.bangbang93.com/assets")
         .replace("https://libraries.minecraft.net", "https://bmclapi2.bangbang93.com/maven")
+        .replace("https://maven.fabricmc.net", "https://bmclapi2.bangbang93.com/maven")
+        .replace("https://meta.fabricmc.net", "https://bmclapi2.bangbang93.com/fabric-meta")
+        .replace("https://maven.minecraftforge.net", "https://bmclapi2.bangbang93.com/maven")
+        .replace("https://files.minecraftforge.net/maven", "https://bmclapi2.bangbang93.com/maven")
+        .replace("https://maven.neoforged.net/releases", "https://bmclapi2.bangbang93.com/maven")
 }
 
 pub async fn ping_all_mirrors() -> Vec<MirrorLatency> {

@@ -4,15 +4,21 @@ mod fs_ops;
 mod install;
 mod java;
 mod launcher;
+mod loaders;
 mod mirrors;
 mod models;
+mod mods;
+mod saves;
 mod store;
 
 use auth::{DeviceCodeResponse, MinecraftAccountProfile};
 use fs_ops::ImportedVersionInfo;
+use loaders::LoaderInstallResult;
 use models::{JavaRuntimeInfo, LaunchRequest, MirrorLatency, VersionManifest};
+use mods::{LocalModInfo, ModUpdateInfo};
+use saves::{LocalSaveInfo, SaveBackupResult};
 use serde::Serialize;
-use store::LocalScreenshotEntry;
+use store::{ExtraScreenshotSource, LocalScreenshotEntry};
 
 #[derive(Serialize)]
 pub struct SystemSummary {
@@ -43,6 +49,35 @@ async fn fetch_mc_versions(mirror: String) -> Result<VersionManifest, String> {
 }
 
 #[tauri::command]
+async fn fetch_loader_versions(
+    mc_version: String,
+    loader: String,
+    mirror: String,
+) -> Result<Vec<String>, String> {
+    loaders::fetch_loader_versions(&mc_version, &loader, &mirror).await
+}
+
+#[tauri::command]
+async fn install_mod_loader(
+    app: tauri::AppHandle,
+    mc_version: String,
+    loader: String,
+    loader_version: Option<String>,
+    mirror: String,
+    java_path: Option<String>,
+) -> Result<LoaderInstallResult, String> {
+    loaders::install_mod_loader(
+        &app,
+        &mc_version,
+        &loader,
+        loader_version.as_deref(),
+        &mirror,
+        java_path.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
 fn scan_java_runtimes() -> Vec<JavaRuntimeInfo> {
     java::scan_local_javas()
 }
@@ -69,14 +104,13 @@ async fn download_mod_file(
     app: tauri::AppHandle,
     task_id: String,
     instance_id: String,
+    external_dir_path: Option<String>,
     filename: String,
     url: String,
     sha1: Option<String>,
     mirror: String,
 ) -> Result<String, String> {
-    let dest = launcher::get_lumina_root()
-        .join("instances")
-        .join(&instance_id)
+    let dest = launcher::resolve_instance_game_dir(&instance_id, external_dir_path.as_deref())
         .join("mods")
         .join(&filename);
     downloader::download_verified_file(
@@ -102,8 +136,100 @@ async fn install_minecraft_version(
 }
 
 #[tauri::command]
-fn scan_local_screenshots() -> Vec<LocalScreenshotEntry> {
-    store::scan_local_screenshots()
+fn scan_instance_mods(
+    instance_id: String,
+    external_dir_path: Option<String>,
+) -> Result<Vec<LocalModInfo>, String> {
+    mods::scan_instance_mods(&instance_id, external_dir_path.as_deref())
+}
+
+#[tauri::command]
+fn toggle_instance_mod(
+    instance_id: String,
+    external_dir_path: Option<String>,
+    filename: String,
+) -> Result<LocalModInfo, String> {
+    mods::toggle_instance_mod(&instance_id, external_dir_path.as_deref(), &filename)
+}
+
+#[tauri::command]
+fn delete_instance_mod(
+    instance_id: String,
+    external_dir_path: Option<String>,
+    filename: String,
+) -> Result<(), String> {
+    mods::delete_instance_mod(&instance_id, external_dir_path.as_deref(), &filename)
+}
+
+#[tauri::command]
+fn install_local_mod_bytes(
+    instance_id: String,
+    external_dir_path: Option<String>,
+    filename: String,
+    bytes: Vec<u8>,
+) -> Result<LocalModInfo, String> {
+    mods::install_local_mod_bytes(&instance_id, external_dir_path.as_deref(), &filename, &bytes)
+}
+
+#[tauri::command]
+async fn check_mod_updates(
+    hashes: Vec<String>,
+    loader: String,
+    mc_version: String,
+) -> Result<Vec<ModUpdateInfo>, String> {
+    mods::check_mod_updates(hashes, &loader, &mc_version).await
+}
+
+#[tauri::command]
+async fn update_instance_mod(
+    app: tauri::AppHandle,
+    instance_id: String,
+    external_dir_path: Option<String>,
+    old_filename: String,
+    new_filename: String,
+    download_url: String,
+    new_sha1: String,
+    mirror: String,
+) -> Result<LocalModInfo, String> {
+    mods::update_instance_mod(
+        &app,
+        &instance_id,
+        external_dir_path.as_deref(),
+        &old_filename,
+        &new_filename,
+        &download_url,
+        &new_sha1,
+        &mirror,
+    )
+    .await
+}
+
+#[tauri::command]
+fn scan_instance_saves(
+    instance_id: String,
+    external_dir_path: Option<String>,
+) -> Result<Vec<LocalSaveInfo>, String> {
+    saves::scan_instance_saves(&instance_id, external_dir_path.as_deref())
+}
+
+#[tauri::command]
+async fn backup_instance_save(
+    instance_id: String,
+    external_dir_path: Option<String>,
+    folder_name: String,
+) -> Result<SaveBackupResult, String> {
+    tokio::task::spawn_blocking(move || {
+        saves::backup_instance_save(&instance_id, external_dir_path.as_deref(), &folder_name)
+    })
+    .await
+    .map_err(|e| format!("备份线程异常: {e}"))?
+}
+
+#[tauri::command]
+fn scan_local_screenshots(
+    extra_sources: Option<Vec<ExtraScreenshotSource>>,
+) -> Vec<LocalScreenshotEntry> {
+    store::scan_local_screenshots(extra_sources)
 }
 
 #[tauri::command]
@@ -133,6 +259,8 @@ pub fn run() {
             get_system_summary,
             ping_mirrors,
             fetch_mc_versions,
+            fetch_loader_versions,
+            install_mod_loader,
             scan_java_runtimes,
             launch_instance,
             stop_instance,
@@ -140,11 +268,19 @@ pub fn run() {
             complete_ms_token_exchange,
             download_mod_file,
             install_minecraft_version,
+            scan_instance_mods,
+            toggle_instance_mod,
+            delete_instance_mod,
+            install_local_mod_bytes,
+            check_mod_updates,
+            update_instance_mod,
+            scan_instance_saves,
+            backup_instance_save,
             scan_local_screenshots,
             open_local_folder,
             scan_dot_minecraft,
             delete_instance_folder
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Lumina Launcher");
+        .expect("error while running Axis Launcher");
 }

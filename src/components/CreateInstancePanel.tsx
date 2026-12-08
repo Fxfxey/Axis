@@ -161,16 +161,16 @@ export function CreateInstancePanel({
     }
   }, [selectedVersion, loader]);
 
-  // Fetch real Fabric / Quilt loader versions when selected
+  // Fetch real Fabric / Quilt / NeoForge / Forge loader versions when selected
   useEffect(() => {
-    if (loader !== "Fabric" && loader !== "Quilt") {
+    if (!["Fabric", "Quilt", "NeoForge", "Forge"].includes(loader)) {
       setLoaderVersions([]);
       setSelectedLoaderVersion(loader === "Vanilla" ? "-" : "Latest");
       return;
     }
     let cancelled = false;
     setLoadingLoaderVer(true);
-    fetchLoaderVersions(selectedVersion, loader).then((list) => {
+    fetchLoaderVersions(selectedVersion, loader, mirror).then((list) => {
       if (cancelled) return;
       setLoaderVersions(list);
       setSelectedLoaderVersion(list[0] ?? "Latest");
@@ -179,7 +179,7 @@ export function CreateInstancePanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedVersion, loader]);
+  }, [selectedVersion, loader, mirror]);
 
   const defaultName = `${selectedVersion}-${loader}`;
 

@@ -1,4 +1,5 @@
 use crate::install::{has_missing_version_files, install_minecraft_version};
+use crate::loaders::{install_mod_loader, maven_coord_to_rel_path};
 use crate::models::{GameLogEvent, LaunchRequest};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -18,6 +19,14 @@ pub fn get_lumina_root() -> PathBuf {
         .join(".lumina")
 }
 
+/// Unified resolver for both isolated `.lumina/instances/<id>` and external mounted `.minecraft` dirs.
+pub fn resolve_instance_game_dir(instance_id: &str, external_dir_path: Option<&str>) -> PathBuf {
+    if let Some(ext) = external_dir_path.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        return PathBuf::from(ext.replace('/', std::path::MAIN_SEPARATOR_STR));
+    }
+    get_lumina_root().join("instances").join(instance_id)
+}
+
 fn current_mojang_os() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
@@ -28,13 +37,17 @@ fn current_mojang_os() -> &'static str {
     }
 }
 
-fn lib_allowed(lib: &Value) -> bool {
-    let Some(rules) = lib.get("rules").and_then(|r| r.as_array()) else {
+fn rules_allowed(rules_opt: Option<&Vec<Value>>) -> bool {
+    let Some(rules) = rules_opt else {
         return true;
     };
     let os_name = current_mojang_os();
     let mut allowed = false;
     for rule in rules {
+        // Skip feature-gated rules (e.g. is_demo_user, has_custom_resolution)
+        if rule.get("features").is_some() {
+            continue;
+        }
         let action = rule.get("action").and_then(|a| a.as_str()).unwrap_or("allow");
         let os_match = match rule.get("os").and_then(|o| o.get("name")).and_then(|n| n.as_str()) {
             Some(name) => name == os_name,
@@ -47,26 +60,30 @@ fn lib_allowed(lib: &Value) -> bool {
     allowed
 }
 
-/// Convert Maven coordinate `group:artifact:version[:classifier]` to relative path.
-fn maven_name_to_path(name: &str) -> Option<String> {
-    let parts: Vec<&str> = name.split(':').collect();
-    if parts.len() < 3 {
-        return None;
-    }
-    let group_path = parts[0].replace('.', "/");
-    let artifact = parts[1];
-    let version = parts[2];
-    if parts.len() >= 4 {
-        let classifier = parts[3];
-        Some(format!(
-            "{group_path}/{artifact}/{version}/{artifact}-{version}-{classifier}.jar"
-        ))
-    } else {
-        Some(format!("{group_path}/{artifact}/{version}/{artifact}-{version}.jar"))
-    }
+fn lib_allowed(lib: &Value) -> bool {
+    rules_allowed(lib.get("rules").and_then(|r| r.as_array()))
 }
 
-fn collect_libs_from_array(libs: &[Value], libraries_root: &Path, cp_entries: &mut Vec<String>) {
+/// Library dedupe key (`group:artifact[:classifier]`) so child loader overrides vanilla libs.
+fn lib_dedupe_key(lib: &Value, rel_path: &str) -> String {
+    if let Some(name) = lib.get("name").and_then(|n| n.as_str()) {
+        let parts: Vec<&str> = name.split(':').collect();
+        if parts.len() >= 4 {
+            return format!("{}:{}:{}", parts[0], parts[1], parts[3]);
+        }
+        if parts.len() >= 2 {
+            return format!("{}:{}", parts[0], parts[1]);
+        }
+    }
+    rel_path.to_string()
+}
+
+fn collect_libs_from_array(
+    libs: &[Value],
+    libraries_root: &Path,
+    cp_order: &mut Vec<String>,
+    cp_by_key: &mut HashMap<String, String>,
+) {
     for lib in libs {
         if !lib_allowed(lib) {
             continue;
@@ -74,131 +91,239 @@ fn collect_libs_from_array(libs: &[Value], libraries_root: &Path, cp_entries: &m
         let rel = lib
             .pointer("/downloads/artifact/path")
             .and_then(|p| p.as_str())
+            .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
-            .or_else(|| lib.get("name").and_then(|n| n.as_str()).and_then(maven_name_to_path));
+            .or_else(|| {
+                lib.get("name")
+                    .and_then(|n| n.as_str())
+                    .and_then(maven_coord_to_rel_path)
+            });
 
         if let Some(rel_path) = rel {
             let full = libraries_root.join(rel_path.replace('/', std::path::MAIN_SEPARATOR_STR));
             if full.exists() {
                 let s = full.to_string_lossy().to_string();
-                if !cp_entries.contains(&s) {
-                    cp_entries.push(s);
+                let key = lib_dedupe_key(lib, &rel_path);
+                if !cp_by_key.contains_key(&key) {
+                    cp_order.push(key.clone());
                 }
+                // Child libraries overwrite parent libraries of the same artifact
+                cp_by_key.insert(key, s);
             }
         }
     }
 }
 
-/// Read version JSON (supporting standard Mojang AND HMCL/PCL `patches[]` format).
-fn resolve_launch_metadata(
-    version_dir: &Path,
-    version_name: &str,
-    libraries_root: &Path,
-) -> (String, String, String, Vec<String>, Vec<String>) {
-    let client_jar = version_dir.join(format!("{version_name}.jar"));
-    let json_path = version_dir.join(format!("{version_name}.json"));
-
-    let sep = if cfg!(windows) { ";" } else { ":" };
-    let mut cp_entries: Vec<String> = Vec::new();
-    let mut main_class = "net.minecraft.client.main.Main".to_string();
-    let mut asset_index = version_name.to_string();
-    let mut extra_jvm_args: Vec<String> = Vec::new();
-    let mut extra_game_args: Vec<String> = Vec::new();
-
-    if let Ok(text) = std::fs::read_to_string(&json_path) {
-        if let Ok(meta) = serde_json::from_str::<Value>(&text) {
-            if let Some(mc) = meta.get("mainClass").and_then(|v| v.as_str()) {
-                main_class = mc.to_string();
+fn extract_arg_strings(arr: &[Value]) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in arr {
+        if let Some(s) = item.as_str() {
+            out.push(s.to_string());
+        } else if let Some(obj) = item.as_object() {
+            if !rules_allowed(obj.get("rules").and_then(|r| r.as_array())) {
+                continue;
             }
-            if let Some(ai) = meta.pointer("/assetIndex/id").and_then(|v| v.as_str()) {
-                asset_index = ai.to_string();
-            }
-            if let Some(libs) = meta.get("libraries").and_then(|l| l.as_array()) {
-                collect_libs_from_array(libs, libraries_root, &mut cp_entries);
-            }
-
-            // Support HMCL / PCL `patches[]` format (e.g. BMC4, Forge/Fabric modpacks)
-            if let Some(patches) = meta.get("patches").and_then(|p| p.as_array()) {
-                for patch in patches {
-                    if let Some(mc) = patch.get("mainClass").and_then(|v| v.as_str()) {
-                        main_class = mc.to_string();
-                    }
-                    if let Some(ai) = patch.pointer("/assetIndex/id").and_then(|v| v.as_str()) {
-                        asset_index = ai.to_string();
-                    }
-                    if let Some(libs) = patch.get("libraries").and_then(|l| l.as_array()) {
-                        collect_libs_from_array(libs, libraries_root, &mut cp_entries);
-                    }
-                    if let Some(g_args) = patch.pointer("/arguments/game").and_then(|a| a.as_array()) {
-                        const STANDARD_FLAGS: &[&str] = &[
-                            "--username",
-                            "--version",
-                            "--gameDir",
-                            "--assetsDir",
-                            "--assetIndex",
-                            "--uuid",
-                            "--accessToken",
-                            "--clientId",
-                            "--xuid",
-                            "--userType",
-                            "--versionType",
-                        ];
-                        let mut skip_next = false;
-                        for arg in g_args {
-                            if skip_next {
-                                skip_next = false;
-                                continue;
-                            }
-                            if let Some(s) = arg.as_str() {
-                                if STANDARD_FLAGS.contains(&s) {
-                                    skip_next = true;
-                                    continue;
-                                }
-                                if s.contains("${") {
-                                    continue;
-                                }
-                                extra_game_args.push(s.to_string());
-                            }
-                        }
-                    }
-                    if let Some(j_args) = patch.pointer("/arguments/jvm").and_then(|a| a.as_array()) {
-                        let sep_str = if cfg!(windows) { ";" } else { ":" };
-                        let lib_dir_str = libraries_root.to_string_lossy().to_string();
-                        let mut skip_next = false;
-                        for arg in j_args {
-                            if skip_next {
-                                skip_next = false;
-                                continue;
-                            }
-                            if let Some(s) = arg.as_str() {
-                                // Skip -cp / -classpath and its value (we supply our own unified -cp)
-                                if s == "-cp" || s == "-classpath" {
-                                    skip_next = true;
-                                    continue;
-                                }
-                                if s.contains("${classpath}") || s.contains("${natives_directory}") {
-                                    continue;
-                                }
-                                let replaced = s
-                                    .replace("${library_directory}", &lib_dir_str)
-                                    .replace("${classpath_separator}", sep_str)
-                                    .replace("${version_name}", version_name)
-                                    .replace("${launcher_name}", "Lumina")
-                                    .replace("${launcher_version}", "0.2.0");
-                                if !replaced.contains("${") {
-                                    extra_jvm_args.push(replaced);
-                                }
-                            }
+            if let Some(v) = obj.get("value") {
+                if let Some(s) = v.as_str() {
+                    out.push(s.to_string());
+                } else if let Some(list) = v.as_array() {
+                    for el in list {
+                        if let Some(s) = el.as_str() {
+                            out.push(s.to_string());
                         }
                     }
                 }
             }
         }
     }
+    out
+}
 
-    if client_jar.exists() {
-        cp_entries.push(client_jar.to_string_lossy().to_string());
+fn parse_arguments_from_node(
+    node: &Value,
+    libraries_root: &Path,
+    natives_dir: &Path,
+    version_name: &str,
+    extra_jvm_args: &mut Vec<String>,
+    extra_game_args: &mut Vec<String>,
+) {
+    const STANDARD_GAME_FLAGS: &[&str] = &[
+        "--username",
+        "--version",
+        "--gameDir",
+        "--assetsDir",
+        "--assetIndex",
+        "--uuid",
+        "--accessToken",
+        "--clientId",
+        "--xuid",
+        "--userType",
+        "--versionType",
+    ];
+
+    if let Some(g_args) = node.pointer("/arguments/game").and_then(|a| a.as_array()) {
+        let strings = extract_arg_strings(g_args);
+        let mut skip_next = false;
+        for s in strings {
+            if skip_next {
+                skip_next = false;
+                continue;
+            }
+            if STANDARD_GAME_FLAGS.contains(&s.as_str()) {
+                skip_next = true;
+                continue;
+            }
+            if s.contains("${") {
+                continue;
+            }
+            if !extra_game_args.contains(&s) {
+                extra_game_args.push(s);
+            }
+        }
     }
+
+    if let Some(j_args) = node.pointer("/arguments/jvm").and_then(|a| a.as_array()) {
+        let sep_str = if cfg!(windows) { ";" } else { ":" };
+        let lib_dir_str = libraries_root.to_string_lossy().to_string();
+        let nat_dir_str = natives_dir.to_string_lossy().to_string();
+        let strings = extract_arg_strings(j_args);
+        let mut skip_next = false;
+        for s in strings {
+            if skip_next {
+                skip_next = false;
+                continue;
+            }
+            if s == "-cp" || s == "-classpath" {
+                skip_next = true;
+                continue;
+            }
+            if s.contains("${classpath}") {
+                continue;
+            }
+            let replaced = s
+                .replace("${library_directory}", &lib_dir_str)
+                .replace("${classpath_separator}", sep_str)
+                .replace("${natives_directory}", &nat_dir_str)
+                .replace("${version_name}", version_name)
+                .replace("${launcher_name}", "Axis")
+                .replace("${launcher_version}", "0.3.0");
+            if !replaced.contains("${") && !replaced.starts_with("-Djava.library.path=") {
+                extra_jvm_args.push(replaced);
+            }
+        }
+    }
+}
+
+/// Read version JSON chain (supporting `inheritsFrom` for Fabric/Quilt/NeoForge/Forge AND HMCL/PCL `patches[]`).
+fn resolve_launch_metadata(
+    versions_root: &Path,
+    version_dir: &Path,
+    version_name: &str,
+    libraries_root: &Path,
+    natives_dir: &Path,
+) -> (String, String, String, Vec<String>, Vec<String>) {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let mut cp_order: Vec<String> = Vec::new();
+    let mut cp_by_key: HashMap<String, String> = HashMap::new();
+    let mut main_class = "net.minecraft.client.main.Main".to_string();
+    let mut asset_index = version_name.to_string();
+    let mut extra_jvm_args: Vec<String> = Vec::new();
+    let mut extra_game_args: Vec<String> = Vec::new();
+    let mut client_jar_path: Option<PathBuf> = None;
+
+    // Build inheritance chain [root_parent, ..., child]
+    let mut chain: Vec<(PathBuf, String, Value)> = Vec::new();
+    let mut cur_dir = version_dir.to_path_buf();
+    let mut cur_name = version_name.to_string();
+    let mut guard = 0;
+
+    while guard < 5 {
+        guard += 1;
+        let json_path = cur_dir.join(format!("{cur_name}.json"));
+        let Ok(text) = std::fs::read_to_string(&json_path) else {
+            break;
+        };
+        let Ok(meta) = serde_json::from_str::<Value>(&text) else {
+            break;
+        };
+        let parent_id = meta
+            .get("inheritsFrom")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        chain.push((cur_dir.clone(), cur_name.clone(), meta));
+
+        if let Some(pid) = parent_id {
+            cur_dir = versions_root.join(&pid);
+            cur_name = pid;
+        } else {
+            break;
+        }
+    }
+
+    // Apply from base parent -> child so child overrides mainClass, libraries, and appends args
+    chain.reverse();
+
+    for (dir, vname, meta) in &chain {
+        let candidate_jar = dir.join(format!("{vname}.jar"));
+        if candidate_jar.exists() {
+            client_jar_path = Some(candidate_jar);
+        }
+
+        if let Some(mc) = meta.get("mainClass").and_then(|v| v.as_str()) {
+            main_class = mc.to_string();
+        }
+        if let Some(ai) = meta.pointer("/assetIndex/id").and_then(|v| v.as_str()) {
+            asset_index = ai.to_string();
+        }
+        if let Some(libs) = meta.get("libraries").and_then(|l| l.as_array()) {
+            collect_libs_from_array(libs, libraries_root, &mut cp_order, &mut cp_by_key);
+        }
+
+        parse_arguments_from_node(
+            meta,
+            libraries_root,
+            natives_dir,
+            version_name,
+            &mut extra_jvm_args,
+            &mut extra_game_args,
+        );
+
+        // Support HMCL / PCL `patches[]` format
+        if let Some(patches) = meta.get("patches").and_then(|p| p.as_array()) {
+            for patch in patches {
+                if let Some(mc) = patch.get("mainClass").and_then(|v| v.as_str()) {
+                    main_class = mc.to_string();
+                }
+                if let Some(ai) = patch.pointer("/assetIndex/id").and_then(|v| v.as_str()) {
+                    asset_index = ai.to_string();
+                }
+                if let Some(libs) = patch.get("libraries").and_then(|l| l.as_array()) {
+                    collect_libs_from_array(libs, libraries_root, &mut cp_order, &mut cp_by_key);
+                }
+                parse_arguments_from_node(
+                    patch,
+                    libraries_root,
+                    natives_dir,
+                    version_name,
+                    &mut extra_jvm_args,
+                    &mut extra_game_args,
+                );
+            }
+        }
+    }
+
+    let mut cp_entries: Vec<String> = cp_order
+        .into_iter()
+        .filter_map(|k| cp_by_key.remove(&k))
+        .collect();
+
+    if let Some(jar) = client_jar_path {
+        let jar_str = jar.to_string_lossy().to_string();
+        if !cp_entries.contains(&jar_str) {
+            cp_entries.push(jar_str);
+        }
+    }
+
     (
         cp_entries.join(sep),
         main_class,
@@ -208,24 +333,88 @@ fn resolve_launch_metadata(
     )
 }
 
-/// Build full JVM arguments and spawn Minecraft (supports both Lumina isolated AND external HMCL/PCL instances).
+/// Find an already-installed loader profile in `.lumina/versions/` matching (mc_version, loader, loader_version).
+fn find_installed_loader_profile(
+    versions_root: &Path,
+    mc_version: &str,
+    loader: &str,
+    loader_version: Option<&str>,
+) -> Option<String> {
+    let lv = loader_version
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && *s != "-" && !s.eq_ignore_ascii_case("Latest"));
+
+    let candidates: Vec<String> = match (loader, lv) {
+        ("Fabric", Some(v)) => vec![format!("fabric-loader-{v}-{mc_version}")],
+        ("Quilt", Some(v)) => vec![format!("quilt-loader-{v}-{mc_version}")],
+        ("NeoForge", Some(v)) => vec![
+            format!("neoforge-{v}"),
+            format!("{mc_version}-neoforge-{v}"),
+            format!("{mc_version}-forge-{v}"),
+        ],
+        ("Forge", Some(v)) => vec![
+            format!("{mc_version}-forge-{v}"),
+            format!("forge-{mc_version}-{v}"),
+        ],
+        _ => Vec::new(),
+    };
+
+    for id in candidates {
+        let json = versions_root.join(&id).join(format!("{id}.json"));
+        if json.exists() {
+            return Some(id);
+        }
+    }
+
+    // Fallback scan if loader_version was "Latest"
+    if let Ok(entries) = std::fs::read_dir(versions_root) {
+        let loader_lower = loader.to_lowercase();
+        for entry in entries.flatten() {
+            if !entry.path().is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let lower = name.to_lowercase();
+            let json = entry.path().join(format!("{name}.json"));
+            if !json.exists() || !lower.contains(&loader_lower) {
+                continue;
+            }
+            if let Ok(txt) = std::fs::read_to_string(&json) {
+                if let Ok(val) = serde_json::from_str::<Value>(&txt) {
+                    if val.get("inheritsFrom").and_then(|v| v.as_str()) == Some(mc_version) {
+                        if let Some(v) = lv {
+                            if name.contains(v) {
+                                return Some(name);
+                            }
+                        } else {
+                            return Some(name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Build full JVM arguments and spawn Minecraft (supports Axis isolated + Fabric/Quilt/NeoForge/Forge + external HMCL/PCL).
 pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, String> {
     let root = get_lumina_root();
+    let mirror = req.mirror.as_deref().unwrap_or("BMCLAPI");
 
-    // Determine whether this is an external imported `.minecraft/versions/<Name>` instance
     let external_ver_dir = req
         .external_dir_path
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .map(|s| PathBuf::from(s.replace('/', "\\")));
+        .map(|s| PathBuf::from(s.replace('/', std::path::MAIN_SEPARATOR_STR)));
 
-    let (game_dir, assets_dir, libraries_root, version_dir, version_name, natives_dir) =
+    let (game_dir, assets_dir, libraries_root, versions_root, version_dir, version_name, natives_dir) =
         if let Some(ext_dir) = external_ver_dir {
             let ver_name = ext_dir
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| req.mc_version.clone());
-            // ext_dir is `<dot_mc>\versions\<ver_name>` -> dot_mc is grandparent
             let dot_mc = ext_dir
                 .parent()
                 .and_then(|p| p.parent())
@@ -241,34 +430,77 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
                 ext_dir.clone(),
                 dot_mc.join("assets"),
                 dot_mc.join("libraries"),
+                dot_mc.join("versions"),
                 ext_dir,
                 ver_name,
                 nat_dir,
             )
         } else {
-            // Managed Lumina isolated instance: ensure version files & ALL assets exist
+            // Managed Axis isolated instance
             if has_missing_version_files(&req.mc_version) {
                 let _ = app.emit(
                     "game-log",
                     GameLogEvent {
                         instance_id: req.instance_id.clone(),
                         level: "INFO".to_string(),
-                        thread: "Lumina/PreCheck".to_string(),
+                        thread: "Axis/PreCheck".to_string(),
                         message: format!(
                             "检测到 Minecraft {} 存在缺失的核心、依赖库或资产文件，正在自动补全...",
                             req.mc_version
                         ),
                     },
                 );
-                install_minecraft_version(&app, &req.mc_version, "BMCLAPI").await?;
+                install_minecraft_version(&app, &req.mc_version, mirror).await?;
             }
+
+            let v_root = root.join("versions");
+            let resolved_profile_id = if !req.loader.eq_ignore_ascii_case("Vanilla")
+                && !req.loader.trim().is_empty()
+            {
+                if let Some(existing) = find_installed_loader_profile(
+                    &v_root,
+                    &req.mc_version,
+                    &req.loader,
+                    req.loader_version.as_deref(),
+                ) {
+                    existing
+                } else {
+                    let _ = app.emit(
+                        "game-log",
+                        GameLogEvent {
+                            instance_id: req.instance_id.clone(),
+                            level: "INFO".to_string(),
+                            thread: "Axis/Loader".to_string(),
+                            message: format!(
+                                "正在安装 {} {} 加载器依赖与运行配置...",
+                                req.loader,
+                                req.loader_version.as_deref().unwrap_or("Latest")
+                            ),
+                        },
+                    );
+                    let installed = install_mod_loader(
+                        &app,
+                        &req.mc_version,
+                        &req.loader,
+                        req.loader_version.as_deref(),
+                        mirror,
+                        Some(&req.java_path),
+                    )
+                    .await?;
+                    installed.profile_id
+                }
+            } else {
+                req.mc_version.clone()
+            };
+
             let g_dir = root.join("instances").join(&req.instance_id);
             (
                 g_dir.clone(),
                 root.join("assets"),
                 root.join("libraries"),
-                root.join("versions").join(&req.mc_version),
-                req.mc_version.clone(),
+                v_root.clone(),
+                v_root.join(&resolved_profile_id),
+                resolved_profile_id,
                 g_dir.join("natives"),
             )
         };
@@ -280,8 +512,13 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         .await
         .map_err(|e| format!("初始化 natives 目录失败: {e}"))?;
 
-    let (classpath, main_class, asset_index, extra_jvm, extra_game) =
-        resolve_launch_metadata(&version_dir, &version_name, &libraries_root);
+    let (classpath, main_class, asset_index, extra_jvm, extra_game) = resolve_launch_metadata(
+        &versions_root,
+        &version_dir,
+        &version_name,
+        &libraries_root,
+        &natives_dir,
+    );
 
     let mut args = vec![
         format!("-Xmx{}M", req.memory_mb),
@@ -289,8 +526,8 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         "-XX:+UseG1GC".to_string(),
         "--enable-native-access=ALL-UNNAMED".to_string(),
         format!("-Djava.library.path={}", natives_dir.display()),
-        "-Dminecraft.launcher.brand=Lumina".to_string(),
-        "-Dminecraft.launcher.version=0.2.0".to_string(),
+        "-Dminecraft.launcher.brand=Axis".to_string(),
+        "-Dminecraft.launcher.version=0.3.0".to_string(),
     ];
     args.extend(extra_jvm);
 

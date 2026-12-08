@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Archive,
   ArrowLeft,
   Check,
   Copy,
@@ -10,12 +11,14 @@ import {
   ImagePlus,
   LayoutGrid,
   List,
+  Loader2,
   Package,
   Play,
   Plus,
   RefreshCw,
   Sliders,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { InstanceItem, JavaRuntime, ScreenshotItem } from "@/data/mockData";
 import {
@@ -32,6 +35,7 @@ import {
   ImportedDotMcVersion,
   invokeOpenLocalFolder,
   invokeScanDotMinecraft,
+  resolveLocalAssetUrl,
 } from "@/services/launcherApi";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +48,11 @@ interface InstancesViewProps {
   onSelectAndLaunch: (id: string) => void;
   onToggleMod: (instanceId: string, modId: string) => void;
   onUpdateMod: (instanceId: string, modId: string) => void;
+  onDeleteMod: (instanceId: string, modId: string) => void;
+  onImportLocalMods: (instanceId: string, files: FileList | File[]) => void;
+  onCheckModUpdates: (instanceId: string) => Promise<void>;
+  onRefreshInstanceDisk: (instanceId: string) => Promise<void>;
+  onBackupSave: (instanceId: string, folderName: string) => Promise<void>;
   onUpdateInstance: (instanceId: string, patch: Partial<InstanceItem>) => void;
   onDuplicateInstance: (instanceId: string) => void;
   onDeleteInstance: (instanceId: string, deleteFiles: boolean) => void;
@@ -62,6 +71,11 @@ export function InstancesView({
   onSelectAndLaunch,
   onToggleMod,
   onUpdateMod,
+  onDeleteMod,
+  onImportLocalMods,
+  onCheckModUpdates,
+  onRefreshInstanceDisk,
+  onBackupSave,
   onUpdateInstance,
   onDuplicateInstance,
   onDeleteInstance,
@@ -79,7 +93,19 @@ export function InstancesView({
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteLocalFiles, setDeleteLocalFiles] = useState(false);
+  const [syncingDisk, setSyncingDisk] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [backingUpSave, setBackingUpSave] = useState<string | null>(null);
+  const [modDragOver, setModDragOver] = useState(false);
   const iconInputRef = useRef<HTMLInputElement | null>(null);
+  const modFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!detailInstanceId) return;
+    setSyncingDisk(true);
+    onRefreshInstanceDisk(detailInstanceId).finally(() => setSyncingDisk(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailInstanceId]);
 
   const detailInstance = instances.find((i) => i.id === detailInstanceId) ?? null;
 
@@ -190,29 +216,99 @@ export function InstancesView({
           })}
         </div>
 
-        {/* Mods List with Physical Industrial Switches */}
+        {/* Mods List with Physical Industrial Switches + Drag-Drop + Real SHA1 Update */}
         {detailTab === "mods" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div
+            className={cn(
+              "space-y-3 transition-colors",
+              modDragOver && "ring-2 ring-[var(--signal)] bg-[var(--signal-soft)]/30 p-2"
+            )}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setModDragOver(true);
+            }}
+            onDragLeave={() => setModDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setModDragOver(false);
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                onImportLocalMods(detailInstance.id, e.dataTransfer.files);
+              }
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-[var(--text-secondary)]">
-                物理拨杆快速启停模组 · 自动检测依赖与更新
+                物理拨杆真实重命名启停（`.jar` ↔ `.jar.disabled`）· 支持拖放 `.jar` 安装与 Modrinth SHA1 更新
               </div>
-              {updatableMods.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  ref={modFileInputRef}
+                  type="file"
+                  accept=".jar"
+                  multiple
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      onImportLocalMods(detailInstance.id, e.target.files);
+                      e.target.value = "";
+                    }
+                  }}
+                  className="hidden"
+                />
                 <button
-                  onClick={() =>
-                    updatableMods.forEach((m) => onUpdateMod(detailInstance.id, m.id))
-                  }
-                  className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => modFileInputRef.current?.click()}
+                  className="h-8 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  一键更新 {updatableMods.length} 项
+                  <Upload className="w-3.5 h-3.5" />
+                  导入 .jar
                 </button>
-              )}
+                <button
+                  onClick={() => {
+                    setSyncingDisk(true);
+                    onRefreshInstanceDisk(detailInstance.id).finally(() => setSyncingDisk(false));
+                  }}
+                  disabled={syncingDisk}
+                  className="h-8 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("w-3.5 h-3.5", syncingDisk && "animate-spin")} />
+                  扫描磁盘
+                </button>
+                <button
+                  onClick={() => {
+                    setCheckingUpdates(true);
+                    onCheckModUpdates(detailInstance.id).finally(() => setCheckingUpdates(false));
+                  }}
+                  disabled={checkingUpdates || detailInstance.mods.length === 0}
+                  className="h-8 px-3 border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {checkingUpdates ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  检查更新
+                </button>
+                {updatableMods.length > 0 && (
+                  <button
+                    onClick={() =>
+                      updatableMods.forEach((m) => onUpdateMod(detailInstance.id, m.id))
+                    }
+                    className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    一键更新 {updatableMods.length} 项
+                  </button>
+                )}
+              </div>
             </div>
 
             {detailInstance.mods.length === 0 ? (
-              <div className="p-10 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-xs font-mono-tech text-[var(--text-muted)]">
-                EMPTY SLOTS // 当前实例未装载模组
+              <div className="p-10 text-center border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] space-y-2">
+                <div className="text-xs font-mono-tech text-[var(--text-muted)]">
+                  EMPTY SLOTS // 当前实例未装载模组
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  可将本地 `.jar` 模组文件直接拖放到此处安装，或前往「03 资源中心」下载
+                </div>
               </div>
             ) : (
               <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] divide-y divide-[var(--border-hairline)]">
@@ -233,6 +329,13 @@ export function InstancesView({
                         <span className="font-mono-tech text-[10px] px-1.5 py-0.5 border border-[var(--border-hairline)] text-[var(--text-muted)]">
                           {mod.source.toUpperCase()}
                         </span>
+                        {mod.sizeBytes ? (
+                          <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+                            {mod.sizeBytes >= 1048576
+                              ? `${(mod.sizeBytes / 1048576).toFixed(2)} MB`
+                              : `${Math.max(1, Math.round(mod.sizeBytes / 1024))} KB`}
+                          </span>
+                        ) : null}
                         {mod.dependencies?.map((dep) => (
                           <span
                             key={dep}
@@ -243,11 +346,12 @@ export function InstancesView({
                         ))}
                       </div>
                       <p className="text-xs text-[var(--text-muted)] mt-1 truncate">
-                        {mod.description} · by {mod.author}
+                        {mod.description ? `${mod.description} · ` : ""}by {mod.author}
+                        {mod.filename ? ` · ${mod.filename}` : ""}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2.5 shrink-0">
                       {mod.hasUpdate && mod.latestVersion && (
                         <button
                           onClick={() => onUpdateMod(detailInstance.id, mod.id)}
@@ -274,6 +378,13 @@ export function InstancesView({
                           )}
                         />
                       </button>
+                      <button
+                        onClick={() => onDeleteMod(detailInstance.id, mod.id)}
+                        title={`删除 ${mod.name}`}
+                        className="w-7 h-7 border border-[var(--border-hairline)] hover:border-rose-500 hover:text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -284,35 +395,94 @@ export function InstancesView({
 
         {/* Saves */}
         {detailTab === "saves" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {detailInstance.saves.length === 0 ? (
-              <div className="col-span-full p-10 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-xs font-mono-tech text-[var(--text-muted)]">
-                NO SAVES // 暂无世界存档
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-xs text-[var(--text-secondary)]">
+                实时扫描实例 `saves/` 世界目录 · 支持一键 `.zip` 归档至 `backups/`
               </div>
-            ) : (
-              detailInstance.saves.map((save) => (
-                <div
-                  key={save.id}
-                  className="p-4 border border-[var(--border-hairline)] bg-[var(--bg-panel)] flex items-center justify-between"
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={async () => {
+                    const base =
+                      detailInstance.externalDirPath ||
+                      `.lumina/instances/${detailInstance.id}`;
+                    const opened = await invokeOpenLocalFolder(`${base}/saves`);
+                    if (!opened) onNotify(`存档目录：${base}/saves`);
+                  }}
+                  className="h-8 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                 >
-                  <div>
-                    <div className="text-sm font-bold">{save.name}</div>
-                    <div className="text-xs text-[var(--text-muted)] mt-1">
-                      {save.mode} · {save.size} · {save.lastPlayed}
-                    </div>
-                    <div className="text-[10px] font-mono-tech text-[var(--text-muted)] mt-1">
-                      SEED // {save.seed}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onNotify(`已打包备份存档「${save.name}」`)}
-                    className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-medium cursor-pointer"
-                  >
-                    归档备份
-                  </button>
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  打开 saves
+                </button>
+                <button
+                  onClick={() => {
+                    setSyncingDisk(true);
+                    onRefreshInstanceDisk(detailInstance.id).finally(() => setSyncingDisk(false));
+                  }}
+                  disabled={syncingDisk}
+                  className="h-8 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={cn("w-3.5 h-3.5", syncingDisk && "animate-spin")} />
+                  重新扫描
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {detailInstance.saves.length === 0 ? (
+                <div className="col-span-full p-10 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-xs font-mono-tech text-[var(--text-muted)]">
+                  NO SAVES // 暂无世界存档（进入游戏创建世界后点击「重新扫描」）
                 </div>
-              ))
-            )}
+              ) : (
+                detailInstance.saves.map((save) => {
+                  const iconUrl = resolveLocalAssetUrl(save.iconPath);
+                  const folderKey = save.folderName || save.name;
+                  const isBackingUp = backingUpSave === folderKey;
+                  return (
+                    <div
+                      key={save.id}
+                      className="p-4 border border-[var(--border-hairline)] bg-[var(--bg-panel)] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 shrink-0 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center overflow-hidden">
+                          {iconUrl ? (
+                            <img src={iconUrl} alt={save.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Globe className="w-5 h-5 text-[var(--text-muted)]" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold truncate">{save.name}</div>
+                          <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                            {save.mode} · {save.size} · {save.lastPlayed}
+                          </div>
+                          <div className="text-[10px] font-mono-tech text-[var(--text-muted)] mt-0.5 truncate">
+                            DIR // {folderKey}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        disabled={isBackingUp}
+                        onClick={() => {
+                          setBackingUpSave(folderKey);
+                          onBackupSave(detailInstance.id, folderKey).finally(() =>
+                            setBackingUpSave(null)
+                          );
+                        }}
+                        className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] hover:border-transparent text-xs font-medium flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        {isBackingUp ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Archive className="w-3.5 h-3.5" />
+                        )}
+                        {isBackingUp ? "压缩中..." : ".zip 备份"}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         )}
 
@@ -324,20 +494,31 @@ export function InstancesView({
                 NO CAPTURES // 此实例暂无截图
               </div>
             ) : (
-              instScreenshots.map((shot) => (
-                <div
-                  key={shot.id}
-                  className="aspect-video relative border border-[var(--border-hairline)] overflow-hidden"
-                  style={{ backgroundImage: shot.gradient }}
-                >
-                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 to-transparent">
-                    <div className="text-xs font-bold text-white">{shot.title}</div>
-                    <div className="text-[10px] font-mono-tech text-zinc-300">
-                      {shot.takenAt} · {shot.resolution}
+              instScreenshots.map((shot) => {
+                const imgSrc = resolveLocalAssetUrl(shot.path);
+                return (
+                  <div
+                    key={shot.id}
+                    className="aspect-video relative border border-[var(--border-hairline)] bg-[var(--bg-canvas)] overflow-hidden"
+                    style={!imgSrc ? { backgroundImage: shot.gradient } : undefined}
+                  >
+                    {imgSrc && (
+                      <img
+                        src={imgSrc}
+                        alt={shot.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 to-transparent">
+                      <div className="text-xs font-bold text-white truncate">{shot.title}</div>
+                      <div className="text-[10px] font-mono-tech text-zinc-300">
+                        {shot.takenAt ? `${shot.takenAt} · ` : ""}{shot.resolution}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

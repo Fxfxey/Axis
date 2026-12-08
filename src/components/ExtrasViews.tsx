@@ -23,17 +23,23 @@ import {
 } from "@/data/mockData";
 import { SkinViewer3D } from "@/components/SkinViewer3D";
 import { analyzeCrashLog } from "@/services/crashAnalyzer";
-import { benchmarkMirrors } from "@/services/launcherApi";
+import {
+  benchmarkMirrors,
+  invokeOpenLocalFolder,
+  resolveLocalAssetUrl,
+} from "@/services/launcherApi";
 import { cn } from "@/lib/utils";
 
 /* ==================== 1. Screenshots Archive ==================== */
 export function ScreenshotsView({
   screenshots,
   instances,
+  onRefreshScreenshots,
   onNotify,
 }: {
   screenshots: ScreenshotItem[];
   instances: InstanceItem[];
+  onRefreshScreenshots?: () => void;
   onNotify: (msg: string) => void;
 }) {
   const [filterInst, setFilterInst] = useState("all");
@@ -54,50 +60,73 @@ export function ScreenshotsView({
           <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">影像档案</h1>
         </div>
 
-        <select
-          value={filterInst}
-          onChange={(e) => setFilterInst(e.target.value)}
-          className="h-8.5 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)]"
-        >
-          <option value="all">全部实例 ({screenshots.length})</option>
-          {instances.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          {onRefreshScreenshots && (
+            <button
+              onClick={onRefreshScreenshots}
+              className="h-8.5 px-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              重新扫描
+            </button>
+          )}
+          <select
+            value={filterInst}
+            onChange={(e) => setFilterInst(e.target.value)}
+            className="h-8.5 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)]"
+          >
+            <option value="all">全部实例 ({screenshots.length})</option>
+            {instances.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {list.length === 0 ? (
         <div className="p-12 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] font-mono-tech text-xs text-[var(--text-muted)]">
-          NO CAPTURES // 暂无本地截图（在游戏内按 F2 截图后自动扫描显示）
+          NO CAPTURES // 暂无本地截图（在游戏内按 F2 截图后点击「重新扫描」即可查看高清原图）
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {list.map((shot, idx) => (
-            <div
-              key={shot.id}
-              onClick={() => setPreview(shot)}
-              className="group border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] transition-colors cursor-pointer"
-            >
-              <div className="aspect-video relative bg-[var(--bg-canvas)] flex items-center justify-center">
-                <span className="font-mono-tech text-xs text-[var(--text-muted)]">
-                  {shot.title}
-                </span>
-                <span className="absolute top-2.5 left-2.5 px-1.5 py-0.5 bg-black/65 font-mono-tech text-[10px] text-zinc-200 border border-white/15">
-                  IMG_0{idx + 1} · {shot.resolution}
-                </span>
-              </div>
-              <div className="p-3.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-sm font-bold truncate">{shot.title}</div>
-                  <div className="text-[11px] font-mono-tech text-[var(--text-muted)] truncate mt-0.5">
-                    {shot.instanceName}
+          {list.map((shot, idx) => {
+            const imgSrc = resolveLocalAssetUrl(shot.path);
+            return (
+              <div
+                key={shot.id}
+                onClick={() => setPreview(shot)}
+                className="group border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] transition-colors cursor-pointer overflow-hidden"
+              >
+                <div className="aspect-video relative bg-[var(--bg-canvas)] flex items-center justify-center overflow-hidden">
+                  {imgSrc ? (
+                    <img
+                      src={imgSrc}
+                      alt={shot.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                    />
+                  ) : (
+                    <span className="font-mono-tech text-xs text-[var(--text-muted)] px-3 text-center truncate">
+                      {shot.title}
+                    </span>
+                  )}
+                  <span className="absolute top-2.5 left-2.5 px-1.5 py-0.5 bg-black/70 font-mono-tech text-[10px] text-zinc-200 border border-white/15">
+                    IMG_{String(idx + 1).padStart(2, "0")} · {shot.resolution}
+                  </span>
+                </div>
+                <div className="p-3.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate">{shot.title}</div>
+                    <div className="text-[11px] font-mono-tech text-[var(--text-muted)] truncate mt-0.5">
+                      {shot.instanceName} {shot.takenAt ? `· ${shot.takenAt}` : ""}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -108,9 +137,23 @@ export function ScreenshotsView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
+            className="w-full max-w-5xl border border-[var(--border-strong)] bg-[var(--bg-panel)]"
           >
-            <div className="aspect-video relative" style={{ backgroundImage: preview.gradient }}>
+            <div className="aspect-video relative bg-black flex items-center justify-center overflow-hidden">
+              {resolveLocalAssetUrl(preview.path) ? (
+                <img
+                  src={resolveLocalAssetUrl(preview.path)}
+                  alt={preview.title}
+                  className="max-w-full max-h-full object-contain"
+                />
+              ) : (
+                <div
+                  className="w-full h-full flex items-center justify-center font-mono-tech text-xs text-zinc-400"
+                  style={{ backgroundImage: preview.gradient }}
+                >
+                  {preview.title}
+                </div>
+              )}
               <button
                 onClick={() => setPreview(null)}
                 className="absolute top-3 right-3 w-8 h-8 bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
@@ -118,20 +161,40 @@ export function ScreenshotsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 flex items-center justify-between">
-              <div>
-                <div className="text-base font-bold">{preview.title}</div>
-                <div className="text-xs font-mono-tech text-[var(--text-muted)]">
+            <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-base font-bold truncate">{preview.title}</div>
+                <div className="text-xs font-mono-tech text-[var(--text-muted)] truncate">
                   {preview.instanceName} // {preview.shader} // {preview.resolution}
+                  {preview.takenAt ? ` // ${preview.takenAt}` : ""}
                 </div>
               </div>
-              <button
-                onClick={() => onNotify(`已复制「${preview.title}」到剪贴板`)}
-                className="h-8.5 px-4 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                复制原图
-              </button>
+              <div className="flex items-center gap-2">
+                {preview.path && (
+                  <button
+                    onClick={async () => {
+                      const folder = preview.path!.replace(/[\\/][^\\/]+$/, "");
+                      const ok = await invokeOpenLocalFolder(folder);
+                      if (!ok) onNotify(`截图路径：${preview.path}`);
+                    }}
+                    className="h-8.5 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-medium cursor-pointer"
+                  >
+                    打开所在目录
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    if (preview.path && navigator.clipboard) {
+                      navigator.clipboard.writeText(preview.path).catch(() => {});
+                    }
+                    onNotify(`已复制路径：${preview.title}`);
+                  }}
+                  className="h-8.5 px-4 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  复制路径
+                </button>
+              </div>
             </div>
           </div>
         </div>

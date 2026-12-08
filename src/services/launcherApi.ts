@@ -1,3 +1,4 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   DiscoverResource,
   JavaRuntime,
@@ -78,6 +79,15 @@ export function classifyMcVersion(id: string, type: string): McVersionCategory {
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function resolveLocalAssetUrl(localPath?: string): string | undefined {
+  if (!localPath || !isTauriRuntime()) return undefined;
+  try {
+    return convertFileSrc(localPath);
+  } catch {
+    return undefined;
+  }
 }
 
 async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -271,12 +281,25 @@ export async function fetchMinecraftVersions(mirror: string): Promise<{
 }
 
 /**
- * Fetch real loader versions for Fabric / Quilt given a Minecraft version.
+ * Fetch real loader versions for Fabric / Quilt / NeoForge / Forge given a Minecraft version.
  */
 export async function fetchLoaderVersions(
   mcVersion: string,
-  loader: LoaderType
+  loader: LoaderType,
+  mirror = "BMCLAPI"
 ): Promise<string[]> {
+  if (isTauriRuntime() && ["Fabric", "Quilt", "NeoForge", "Forge"].includes(loader)) {
+    try {
+      const list = await tauriInvoke<string[]>("fetch_loader_versions", {
+        mcVersion,
+        loader,
+        mirror,
+      });
+      if (list.length > 0) return list;
+    } catch {
+      // fall through to browser HTTP fallback
+    }
+  }
   try {
     if (loader === "Fabric") {
       const data = await fetchJsonWithTimeout<Array<{ loader: { version: string } }>>(
@@ -291,6 +314,30 @@ export async function fetchLoaderVersions(
         4500
       );
       return data.slice(0, 20).map((d) => d.loader.version);
+    }
+    if (loader === "NeoForge") {
+      const parts = mcVersion.split(".");
+      if (mcVersion === "1.20.1") {
+        const data = await fetchJsonWithTimeout<{ versions: string[] }>(
+          "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/forge",
+          5000
+        );
+        return data.versions
+          .filter((v) => v.startsWith("1.20.1-"))
+          .reverse()
+          .slice(0, 25);
+      }
+      if (parts.length >= 2 && parts[0] === "1") {
+        const prefix = `${parts[1]}.${parts[2] ?? "0"}.`;
+        const data = await fetchJsonWithTimeout<{ versions: string[] }>(
+          "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge",
+          5000
+        );
+        return data.versions
+          .filter((v) => v.startsWith(prefix))
+          .reverse()
+          .slice(0, 25);
+      }
     }
   } catch {
     // ignore and return empty
@@ -421,12 +468,22 @@ export async function scanLocalJavaRuntimes(): Promise<JavaRuntime[]> {
   return [];
 }
 
-export async function invokeScanLocalScreenshots(): Promise<
-  Array<{ filename: string; instance_id: string; path: string; size_bytes: number }>
-> {
+export interface LocalScreenshotRaw {
+  filename: string;
+  instance_id: string;
+  path: string;
+  size_bytes: number;
+  modified_ms: number;
+}
+
+export async function invokeScanLocalScreenshots(
+  extraSources?: Array<{ instance_id: string; game_dir: string }>
+): Promise<LocalScreenshotRaw[]> {
   if (!isTauriRuntime()) return [];
   try {
-    return await tauriInvoke("scan_local_screenshots");
+    return await tauriInvoke("scan_local_screenshots", {
+      extraSources: extraSources && extraSources.length > 0 ? extraSources : null,
+    });
   } catch {
     return [];
   }
@@ -465,6 +522,186 @@ export interface NativeGameLogEvent {
   message: string;
 }
 
+export interface LoaderInstallResult {
+  profile_id: string;
+  mc_version: string;
+  loader: string;
+  loader_version: string;
+  message: string;
+}
+
+export async function invokeInstallModLoader(params: {
+  mcVersion: string;
+  loader: string;
+  loaderVersion?: string;
+  mirror: string;
+  javaPath?: string;
+}): Promise<LoaderInstallResult | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<LoaderInstallResult>("install_mod_loader", {
+    mcVersion: params.mcVersion,
+    loader: params.loader,
+    loaderVersion: params.loaderVersion ?? null,
+    mirror: params.mirror,
+    javaPath: params.javaPath ?? null,
+  });
+}
+
+export interface LocalModInfo {
+  filename: string;
+  mod_id: string;
+  name: string;
+  version: string;
+  authors: string;
+  description: string;
+  dependencies: string[];
+  loader_hint: string;
+  enabled: boolean;
+  size_bytes: number;
+  sha1: string;
+  path: string;
+}
+
+export interface ModUpdateInfo {
+  current_sha1: string;
+  project_id: string;
+  version_id: string;
+  version_number: string;
+  filename: string;
+  download_url: string;
+  new_sha1: string;
+  size_bytes: number;
+}
+
+export interface LocalSaveInfo {
+  folder_name: string;
+  size_bytes: number;
+  last_modified_ms: number;
+  has_level_dat: boolean;
+  icon_path: string | null;
+  path: string;
+}
+
+export interface SaveBackupResult {
+  backup_filename: string;
+  backup_path: string;
+  size_bytes: number;
+}
+
+export async function invokeScanInstanceMods(
+  instanceId: string,
+  externalDirPath?: string
+): Promise<LocalModInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<LocalModInfo[]>("scan_instance_mods", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+  });
+}
+
+export async function invokeToggleInstanceMod(
+  instanceId: string,
+  filename: string,
+  externalDirPath?: string
+): Promise<LocalModInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<LocalModInfo>("toggle_instance_mod", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+    filename,
+  });
+}
+
+export async function invokeDeleteInstanceMod(
+  instanceId: string,
+  filename: string,
+  externalDirPath?: string
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  await tauriInvoke<void>("delete_instance_mod", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+    filename,
+  });
+  return true;
+}
+
+export async function invokeInstallLocalModBytes(
+  instanceId: string,
+  filename: string,
+  bytes: number[],
+  externalDirPath?: string
+): Promise<LocalModInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<LocalModInfo>("install_local_mod_bytes", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+    filename,
+    bytes,
+  });
+}
+
+export async function invokeCheckModUpdates(
+  hashes: string[],
+  loader: string,
+  mcVersion: string
+): Promise<ModUpdateInfo[]> {
+  if (hashes.length === 0) return [];
+  if (isTauriRuntime()) {
+    return tauriInvoke<ModUpdateInfo[]>("check_mod_updates", {
+      hashes,
+      loader,
+      mcVersion,
+    });
+  }
+  return [];
+}
+
+export async function invokeUpdateInstanceMod(params: {
+  instanceId: string;
+  externalDirPath?: string;
+  oldFilename: string;
+  newFilename: string;
+  downloadUrl: string;
+  newSha1: string;
+  mirror: string;
+}): Promise<LocalModInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<LocalModInfo>("update_instance_mod", {
+    instanceId: params.instanceId,
+    externalDirPath: params.externalDirPath ?? null,
+    oldFilename: params.oldFilename,
+    newFilename: params.newFilename,
+    downloadUrl: params.downloadUrl,
+    newSha1: params.newSha1,
+    mirror: params.mirror,
+  });
+}
+
+export async function invokeScanInstanceSaves(
+  instanceId: string,
+  externalDirPath?: string
+): Promise<LocalSaveInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return tauriInvoke<LocalSaveInfo[]>("scan_instance_saves", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+  });
+}
+
+export async function invokeBackupInstanceSave(
+  instanceId: string,
+  folderName: string,
+  externalDirPath?: string
+): Promise<SaveBackupResult | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<SaveBackupResult>("backup_instance_save", {
+    instanceId,
+    externalDirPath: externalDirPath ?? null,
+    folderName,
+  });
+}
+
 export async function invokeNativeInstallVersion(
   mcVersion: string,
   mirror: string
@@ -476,19 +713,24 @@ export async function invokeNativeInstallVersion(
 export async function invokeNativeDownloadMod(params: {
   taskId: string;
   instanceId: string;
+  externalDirPath?: string;
   filename: string;
   url: string;
   sha1?: string;
   mirror: string;
 }): Promise<string | null> {
   if (!isTauriRuntime()) return null;
-  return tauriInvoke<string>("download_mod_file", params);
+  return tauriInvoke<string>("download_mod_file", {
+    ...params,
+    externalDirPath: params.externalDirPath ?? null,
+  });
 }
 
 export async function invokeNativeLaunch(req: {
   instance_id: string;
   mc_version: string;
   loader: string;
+  loader_version?: string;
   java_path: string;
   memory_mb: number;
   username: string;
@@ -497,6 +739,7 @@ export async function invokeNativeLaunch(req: {
   auth_type: string;
   authlib_server?: string;
   external_dir_path?: string;
+  mirror?: string;
 }): Promise<number | null> {
   if (!isTauriRuntime()) return null;
   return tauriInvoke<number>("launch_instance", { req });
