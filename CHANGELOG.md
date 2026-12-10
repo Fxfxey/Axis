@@ -4,6 +4,38 @@
 
 ---
 
+## Axis 0.4.6
+
+发布日期 / Published: 2026-12-10
+
+### 中文
+
+#### 新增
+- 实例详情页新增轻量「实例概览」默认标签页，打开大型整合包时不再触发阻塞式磁盘扫描。
+- Mod 槽位列表新增关键词实时筛选与分批加载功能，提升数百个模组场景下的滚动与交互流畅度。
+
+#### 变更
+- 将本地 Mod 与存档扫描改为 Rust 异步后台线程执行，并增加基于文件大小与修改时间的内存缓存，重复进入模组列表毫秒级命中。
+- 移除顶部导航栏项前的数字编号前缀；底部控制栏左侧由编号方框改为显示当前实例的像素图标。
+
+#### 修复
+- 修复浅色模式下实例 Mod 启停开关对比度过低、难以分辨状态的问题。
+
+### English
+
+#### Added
+- Added a lightweight Instance Overview tab as the default view when opening an instance, avoiding immediate disk scans on large modpacks.
+- Added instant keyword search and incremental rendering to the Mods tab for smooth browsing with 300+ mods.
+
+#### Changed
+- Moved local Mod and Save scanning to async Rust background threads with an in-memory file size + mtime cache.
+- Removed numeric prefixes from the top navigation bar and replaced the bottom dock `U-01` badge with the active instance icon.
+
+#### Fixed
+- Fixed low contrast on Mod toggle switches in light mode.
+
+---
+
 ## Axis 0.4.5
 
 发布日期 / Published: 2026-12-10
