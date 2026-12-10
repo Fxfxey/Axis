@@ -34,6 +34,22 @@ pub fn resolve_instance_game_dir(instance_id: &str, external_dir_path: Option<&s
     get_lumina_root().join("instances").join(final_id)
 }
 
+/// Write default `lang:<code>` into `<game_dir>/options.txt` ONLY if `options.txt` does not exist yet
+/// (first launch). Existing instances keep their in-game language untouched.
+fn ensure_default_game_language(game_dir: &Path, game_language: Option<&str>) {
+    let Some(lang) = game_language.map(|s| s.trim()).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    if !lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return;
+    }
+    let options_path = game_dir.join("options.txt");
+    if options_path.exists() {
+        return;
+    }
+    let _ = std::fs::write(&options_path, format!("lang:{lang}\n"));
+}
+
 /// Mask any active access token before emitting game log lines to the frontend.
 fn redact_secret(line: &str, secret: &str) -> String {
     if secret.len() >= 12 && secret != "offline" && line.contains(secret) {
@@ -539,6 +555,8 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         .await
         .map_err(|e| format!("初始化 natives 目录失败: {e}"))?;
 
+    ensure_default_game_language(&game_dir, req.game_language.as_deref());
+
     let (classpath, main_class, asset_index, extra_jvm, extra_game) = resolve_launch_metadata(
         &versions_root,
         &version_dir,
@@ -788,5 +806,23 @@ mod tests {
         assert!(!safe.contains(token));
         assert!(safe.contains("[REDACTED]"));
         assert_eq!(redact_secret("offline mode", "offline"), "offline mode");
+    }
+
+    #[test]
+    fn writes_default_game_language_only_on_first_launch() {
+        let tmp = std::env::temp_dir().join(format!("axis-lang-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        ensure_default_game_language(&tmp, Some("zh_cn"));
+        let content = std::fs::read_to_string(tmp.join("options.txt")).unwrap();
+        assert_eq!(content, "lang:zh_cn\n");
+
+        // Second call must NOT overwrite existing options.txt
+        ensure_default_game_language(&tmp, Some("en_us"));
+        let content_after = std::fs::read_to_string(tmp.join("options.txt")).unwrap();
+        assert_eq!(content_after, "lang:zh_cn\n");
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

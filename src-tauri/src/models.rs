@@ -58,6 +58,8 @@ pub struct LaunchRequest {
     pub external_dir_path: Option<String>,
     #[serde(default)]
     pub mirror: Option<String>,
+    #[serde(default)]
+    pub game_language: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
