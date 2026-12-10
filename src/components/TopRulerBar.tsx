@@ -77,7 +77,7 @@ export function TopRulerBar({
           </div>
         </div>
 
-        {/* Center Numbered Industrial Ruler Navigation */}
+        {/* Center Industrial Ruler Navigation */}
         <nav className="flex items-stretch overflow-x-auto lumina-scroll">
           {RULER_TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -86,20 +86,12 @@ export function TopRulerBar({
                 key={tab.id}
                 onClick={() => onSelectTab(tab.id)}
                 className={cn(
-                  "relative px-3.5 flex items-center gap-1.5 border-r border-[var(--border-hairline)] text-xs font-medium transition-colors cursor-pointer shrink-0",
+                  "relative px-4 flex items-center gap-1.5 border-r border-[var(--border-hairline)] text-xs font-medium transition-colors cursor-pointer shrink-0",
                   active
                     ? "bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 )}
               >
-                <span
-                  className={cn(
-                    "font-mono-tech text-[10px]",
-                    active ? "text-[var(--signal-ink)] font-extrabold" : "text-[var(--text-muted)]"
-                  )}
-                >
-                  {tab.code}
-                </span>
                 <span>{tab.label}</span>
                 {tab.id === "console" && hasWarningLog && (
                   <span

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Sliders,
   Trash2,
   Upload,
@@ -85,7 +86,9 @@ export function InstancesView({
   screenshots,
 }: InstancesViewProps) {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [detailTab, setDetailTab] = useState<"mods" | "saves" | "screenshots" | "settings">("mods");
+  const [detailTab, setDetailTab] = useState<
+    "overview" | "mods" | "saves" | "screenshots" | "settings"
+  >("overview");
   const [showCreatePanel, setShowCreatePanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [dotMcPath, setDotMcPath] = useState("E:\\Game Tools\\HMCL\\.minecraft");
@@ -97,17 +100,45 @@ export function InstancesView({
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [backingUpSave, setBackingUpSave] = useState<string | null>(null);
   const [modDragOver, setModDragOver] = useState(false);
+  const [modSearch, setModSearch] = useState("");
+  const [modDisplayLimit, setModDisplayLimit] = useState(60);
+  const scannedInSessionRef = useRef<Set<string>>(new Set());
   const iconInputRef = useRef<HTMLInputElement | null>(null);
   const modFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const detailInstance = instances.find((i) => i.id === detailInstanceId) ?? null;
+
+  // Reset to lightweight overview tab when switching instances (zero disk scan lag on open)
   useEffect(() => {
-    if (!detailInstanceId) return;
-    setSyncingDisk(true);
-    onRefreshInstanceDisk(detailInstanceId).finally(() => setSyncingDisk(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setDetailTab("overview");
+    setModSearch("");
+    setModDisplayLimit(60);
   }, [detailInstanceId]);
 
-  const detailInstance = instances.find((i) => i.id === detailInstanceId) ?? null;
+  // Lazy-scan disk only when entering Mods or Saves tab AND not yet scanned/cached
+  useEffect(() => {
+    if (!detailInstance) return;
+    if (detailTab !== "mods" && detailTab !== "saves") return;
+    const alreadyScanned = scannedInSessionRef.current.has(detailInstance.id);
+    const hasCachedMods = detailInstance.mods.length > 0;
+    if (alreadyScanned || (detailTab === "mods" && hasCachedMods)) return;
+    scannedInSessionRef.current.add(detailInstance.id);
+    setSyncingDisk(true);
+    onRefreshInstanceDisk(detailInstance.id).finally(() => setSyncingDisk(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailInstance?.id, detailTab]);
+
+  const filteredMods = useMemo(() => {
+    if (!detailInstance) return [];
+    const kw = modSearch.trim().toLowerCase();
+    if (!kw) return detailInstance.mods;
+    return detailInstance.mods.filter(
+      (m) =>
+        m.name.toLowerCase().includes(kw) ||
+        (m.filename?.toLowerCase().includes(kw) ?? false) ||
+        m.author.toLowerCase().includes(kw)
+    );
+  }, [detailInstance, modSearch]);
 
   // Drill-down Instance Dossier (Zero Nested Modals)
   if (detailInstance) {
@@ -184,12 +215,13 @@ export function InstancesView({
         </div>
 
         {/* Architectural Inline Tabs */}
-        <div className="flex items-center border-b border-[var(--border-hairline)]">
+        <div className="flex items-center border-b border-[var(--border-hairline)] overflow-x-auto lumina-scroll">
           {[
-            { id: "mods" as const, code: "A", label: `Mod 槽位 (${detailInstance.mods.length})`, icon: Package },
-            { id: "saves" as const, code: "B", label: `世界存档 (${detailInstance.saves.length})`, icon: Globe },
-            { id: "screenshots" as const, code: "C", label: `影像 (${instScreenshots.length})`, icon: ImageIcon },
-            { id: "settings" as const, code: "D", label: "实例管理与设置", icon: Sliders },
+            { id: "overview" as const, label: "实例概览", icon: LayoutGrid },
+            { id: "mods" as const, label: `Mod 槽位 (${detailInstance.mods.length || detailInstance.modCount})`, icon: Package },
+            { id: "saves" as const, label: `世界存档 (${detailInstance.saves.length})`, icon: Globe },
+            { id: "screenshots" as const, label: `影像 (${instScreenshots.length})`, icon: ImageIcon },
+            { id: "settings" as const, label: "实例管理与设置", icon: Sliders },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = detailTab === tab.id;
@@ -198,15 +230,12 @@ export function InstancesView({
                 key={tab.id}
                 onClick={() => setDetailTab(tab.id)}
                 className={cn(
-                  "relative h-10 px-4 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer",
+                  "relative h-10 px-4 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer shrink-0",
                   active
-                    ? "text-[var(--text-primary)] bg-[var(--signal-soft)]"
+                    ? "text-[var(--text-primary)] bg-[var(--signal-soft)] font-bold"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                 )}
               >
-                <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
-                  [{tab.code}]
-                </span>
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
                 {active && (
@@ -216,6 +245,87 @@ export function InstancesView({
             );
           })}
         </div>
+
+        {/* Fast Zero-IO Overview Tab */}
+        {detailTab === "overview" && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2 border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
+              <div>
+                <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+                  OVERVIEW // 实例配置摘要
+                </div>
+                <h2 className="text-sm font-bold mt-0.5">运行参数与目录</h2>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">游戏版本</div>
+                  <div className="text-sm font-mono-tech font-bold mt-1">{detailInstance.mcVersion}</div>
+                </div>
+                <div className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">加载器</div>
+                  <div className="text-sm font-mono-tech font-bold mt-1">{detailInstance.loader}</div>
+                </div>
+                <div className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">分配内存</div>
+                  <div className="text-sm font-mono-tech font-bold mt-1">{detailInstance.memoryMb / 1024} GB</div>
+                </div>
+                <div className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">已识别模组</div>
+                  <div className="text-sm font-mono-tech font-bold mt-1">
+                    {detailInstance.mods.length || detailInstance.modCount} 个
+                  </div>
+                </div>
+              </div>
+              <div className="p-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs space-y-1">
+                <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">实例目录路径</div>
+                <div className="font-mono-tech text-[11px] break-all text-[var(--text-secondary)]">
+                  {detailInstance.externalDirPath || `.lumina/instances/${detailInstance.id}`}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 flex flex-col justify-between gap-3">
+              <div>
+                <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+                  QUICK_ACTIONS // 快捷入口
+                </div>
+                <h2 className="text-sm font-bold mt-0.5">内容与管理</h2>
+              </div>
+              <div className="space-y-2">
+                <button
+                  onClick={() => setDetailTab("mods")}
+                  className="w-full h-9 px-3 border border-[var(--border-strong)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Package className="w-3.5 h-3.5" /> 管理本地模组
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+                    {detailInstance.mods.length || detailInstance.modCount}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setDetailTab("saves")}
+                  className="w-full h-9 px-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5" /> 世界存档与备份
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+                    {detailInstance.saves.length}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setDetailTab("settings")}
+                  className="w-full h-9 px-3 border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sliders className="w-3.5 h-3.5" /> 内存 / Java / 图标设置
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Mods List with Physical Industrial Switches + Drag-Drop + Real SHA1 Update */}
         {detailTab === "mods" && (
@@ -238,8 +348,18 @@ export function InstancesView({
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-[var(--text-secondary)]">
-                物理拨杆真实重命名启停（`.jar` ↔ `.jar.disabled`）· 支持拖放 `.jar` 安装与 Modrinth SHA1 更新
+              <div className="relative flex-1 min-w-[200px] max-w-sm">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={modSearch}
+                  onChange={(e) => {
+                    setModSearch(e.target.value);
+                    setModDisplayLimit(60);
+                  }}
+                  placeholder={`筛选模组名 / 文件名 / 作者（共 ${detailInstance.mods.length} 个）...`}
+                  className="w-full h-8 pl-8 pr-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
+                />
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <input
@@ -312,83 +432,102 @@ export function InstancesView({
                 </div>
               </div>
             ) : (
-              <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] divide-y divide-[var(--border-hairline)]">
-                {detailInstance.mods.map((mod) => (
-                  <div
-                    key={mod.id}
-                    className={cn(
-                      "p-3.5 flex items-center justify-between gap-4 transition-opacity",
-                      !mod.enabled && "opacity-55"
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold">{mod.name}</span>
-                        <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
-                          v{mod.version}
-                        </span>
-                        <span className="font-mono-tech text-[10px] px-1.5 py-0.5 border border-[var(--border-hairline)] text-[var(--text-muted)]">
-                          {mod.source.toUpperCase()}
-                        </span>
-                        {mod.sizeBytes ? (
-                          <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
-                            {mod.sizeBytes >= 1048576
-                              ? `${(mod.sizeBytes / 1048576).toFixed(2)} MB`
-                              : `${Math.max(1, Math.round(mod.sizeBytes / 1024))} KB`}
-                          </span>
-                        ) : null}
-                        {mod.dependencies?.map((dep) => (
-                          <span
-                            key={dep}
-                            className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-[var(--signal-soft)] text-[var(--text-primary)]"
-                          >
-                            REQ:{dep}
-                          </span>
-                        ))}
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)] mt-1 truncate">
-                        {mod.description ? `${mod.description} · ` : ""}by {mod.author}
-                        {mod.filename ? ` · ${mod.filename}` : ""}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      {mod.hasUpdate && mod.latestVersion && (
-                        <button
-                          onClick={() => onUpdateMod(detailInstance.id, mod.id)}
-                          className="h-7 px-2.5 border border-[var(--trace)] text-[11px] font-mono-tech hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] transition-colors cursor-pointer"
-                        >
-                          ↑ {mod.latestVersion}
-                        </button>
+              <div className="space-y-2.5">
+                <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] divide-y divide-[var(--border-hairline)]">
+                  {filteredMods.slice(0, modDisplayLimit).map((mod) => (
+                    <div
+                      key={mod.id}
+                      className={cn(
+                        "p-3.5 flex items-center justify-between gap-4 transition-opacity",
+                        !mod.enabled && "opacity-55"
                       )}
-                      {/* Physical Industrial Toggle Switch */}
-                      <button
-                        onClick={() => onToggleMod(detailInstance.id, mod.id)}
-                        className={cn(
-                          "w-11 h-5.5 border transition-colors p-0.5 cursor-pointer flex items-center",
-                          mod.enabled
-                            ? "border-[var(--trace)] bg-[var(--signal-soft)] justify-end"
-                            : "border-[var(--border-strong)] bg-[var(--bg-canvas)] justify-start"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold">{mod.name}</span>
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                            v{mod.version}
+                          </span>
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            {mod.source.toUpperCase()}
+                          </span>
+                          {mod.sizeBytes ? (
+                            <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+                              {mod.sizeBytes >= 1048576
+                                ? `${(mod.sizeBytes / 1048576).toFixed(2)} MB`
+                                : `${Math.max(1, Math.round(mod.sizeBytes / 1024))} KB`}
+                            </span>
+                          ) : null}
+                          {mod.dependencies?.map((dep) => (
+                            <span
+                              key={dep}
+                              className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-[var(--signal-soft)] text-[var(--text-primary)]"
+                            >
+                              REQ:{dep}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] mt-1 truncate">
+                          {mod.description ? `${mod.description} · ` : ""}by {mod.author}
+                          {mod.filename ? ` · ${mod.filename}` : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        {mod.hasUpdate && mod.latestVersion && (
+                          <button
+                            onClick={() => onUpdateMod(detailInstance.id, mod.id)}
+                            className="h-7 px-2.5 border border-[var(--trace)] text-[11px] font-mono-tech hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] transition-colors cursor-pointer"
+                          >
+                            ↑ {mod.latestVersion}
+                          </button>
                         )}
-                        aria-label={`切换 ${mod.name}`}
-                      >
-                        <span
+                        {/* High-Contrast Physical Industrial Toggle Switch (Clear in both Light & Dark modes) */}
+                        <button
+                          onClick={() => onToggleMod(detailInstance.id, mod.id)}
                           className={cn(
-                            "w-4 h-4 block transition-colors",
-                            mod.enabled ? "bg-[var(--signal)]" : "bg-[var(--text-muted)]"
+                            "w-11 h-5.5 border transition-colors p-0.5 cursor-pointer flex items-center",
+                            mod.enabled
+                              ? "border-[var(--trace)] bg-[var(--signal)] justify-end"
+                              : "border-[var(--border-strong)] bg-[var(--bg-canvas)] justify-start"
                           )}
-                        />
-                      </button>
-                      <button
-                        onClick={() => onDeleteMod(detailInstance.id, mod.id)}
-                        title={`删除 ${mod.name}`}
-                        className="w-7 h-7 border border-[var(--border-hairline)] hover:border-rose-500 hover:text-rose-400 flex items-center justify-center cursor-pointer transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                          aria-label={`切换 ${mod.name}`}
+                        >
+                          <span
+                            className={cn(
+                              "w-4 h-4 block transition-colors",
+                              mod.enabled ? "bg-[var(--signal-ink)]" : "bg-[var(--text-muted)]"
+                            )}
+                          />
+                        </button>
+                        <button
+                          onClick={() => onDeleteMod(detailInstance.id, mod.id)}
+                          title={`删除 ${mod.name}`}
+                          aria-label={`删除 ${mod.name}`}
+                          className="w-7 h-7 border border-[var(--border-hairline)] hover:border-rose-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+                  ))}
+                </div>
+                {filteredMods.length > modDisplayLimit && (
+                  <div className="flex items-center justify-center gap-3 py-2">
+                    <button
+                      onClick={() => setModDisplayLimit((n) => n + 100)}
+                      className="h-8 px-4 border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium cursor-pointer"
+                    >
+                      加载更多（已显示 {modDisplayLimit} / {filteredMods.length}）
+                    </button>
+                    <button
+                      onClick={() => setModDisplayLimit(filteredMods.length)}
+                      className="h-8 px-3 border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--text-secondary)] cursor-pointer"
+                    >
+                      显示全部
+                    </button>
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { DownloadTask, InstanceItem } from "@/data/mockData";
+import { InstanceEmblem } from "@/components/McIcons";
 import { cn } from "@/lib/utils";
 
 interface CommandDockProps {
@@ -32,7 +33,6 @@ interface CommandDockProps {
 
 export const CommandDock = memo(function CommandDock({
   selectedInstance,
-  instanceIndex,
   mirror,
   launchState,
   onLaunchOrStop,
@@ -161,17 +161,26 @@ export const CommandDock = memo(function CommandDock({
           className="flex items-center gap-3 px-4 border-r border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] disabled:opacity-60 disabled:cursor-default transition-colors cursor-pointer min-w-0 max-w-[340px]"
           title={selectedInstance ? "点击进入当前实例详情" : "请先新建或导入实例"}
         >
-          <div className="px-1.5 py-1 bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] font-mono-tech text-[10px] font-bold shrink-0">
-            {selectedInstance ? `U-0${instanceIndex + 1}` : "--"}
-          </div>
+          {selectedInstance ? (
+            <InstanceEmblem
+              iconDataUrl={selectedInstance.iconDataUrl}
+              presetIcon={selectedInstance.presetIcon}
+              loader={selectedInstance.loader}
+              size={32}
+            />
+          ) : (
+            <div className="w-8 h-8 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-center font-mono-tech text-[10px] text-[var(--text-muted)] shrink-0">
+              --
+            </div>
+          )}
           <div className="min-w-0 text-left">
             <div className="text-xs font-bold truncate text-[var(--text-primary)]">
               {selectedInstance ? selectedInstance.name : "未选择实例"}
             </div>
             <div className="text-[10px] font-mono-tech text-[var(--text-muted)] truncate">
               {selectedInstance
-                ? `MC ${selectedInstance.mcVersion} │ ${selectedInstance.loader.toUpperCase()} │ ${selectedInstance.modCount} MODS`
-                : "前往「02 实例库」新建或导入 .minecraft"}
+                ? `${selectedInstance.mcVersion} │ ${selectedInstance.loader} │ ${selectedInstance.modCount} 个模组`
+                : "前往「实例库」新建或导入 .minecraft"}
             </div>
           </div>
         </button>
