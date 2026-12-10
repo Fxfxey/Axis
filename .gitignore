@@ -11,3 +11,8 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Internal development docs (keep local only, never push to GitHub)
+AGENTS.md
+ROADMAP.md
+docs/
