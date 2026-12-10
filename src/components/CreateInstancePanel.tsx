@@ -207,7 +207,7 @@ export function CreateInstancePanel({
   };
 
   return (
-    <div className="border border-[var(--signal)] bg-[var(--bg-panel)] shadow-2xl">
+    <div className="border border-[var(--trace)] bg-[var(--bg-panel)] shadow-2xl">
       {/* Header */}
       <div className="px-5 py-3.5 border-b border-[var(--border-hairline)] bg-[var(--bg-panel-alt)] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -286,7 +286,7 @@ export function CreateInstancePanel({
                 className={cn(
                   "w-8 h-8 border flex items-center justify-center cursor-pointer transition-colors",
                   !iconDataUrl && (presetIcon ?? defaultIconForLoader(loader)) === p.id
-                    ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                    ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                     : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                 )}
               >
@@ -303,7 +303,7 @@ export function CreateInstancePanel({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={defaultName}
-              className="w-full h-9.5 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+              className="w-full h-9.5 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
             />
             <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">
               留空将自动命名为：{defaultName}
@@ -320,18 +320,18 @@ export function CreateInstancePanel({
                 className={cn(
                   "w-full px-3 py-2.5 border text-left flex items-center gap-2.5 text-xs transition-colors cursor-pointer",
                   gameDirMode === "isolated"
-                    ? "border-[var(--signal)] bg-[var(--signal-soft)] font-semibold"
+                    ? "border-[var(--trace)] bg-[var(--signal-soft)] font-semibold"
                     : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                 )}
               >
                 <span
                   className={cn(
-                    "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
-                    gameDirMode === "isolated" ? "border-[var(--signal)]" : "border-[var(--border-strong)]"
+                    "w-3.5 h-3.5 border flex items-center justify-center shrink-0",
+                    gameDirMode === "isolated" ? "border-[var(--trace)]" : "border-[var(--border-strong)]"
                   )}
                 >
                   {gameDirMode === "isolated" && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal)]" />
+                    <span className="w-1.5 h-1.5 bg-[var(--trace)]" />
                   )}
                 </span>
                 <span>Lumina 独立隔离目录 (.lumina/instances)</span>
@@ -342,21 +342,21 @@ export function CreateInstancePanel({
                 className={cn(
                   "w-full px-3 py-2.5 border text-left space-y-2 transition-colors cursor-pointer",
                   gameDirMode === "external"
-                    ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                    ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                     : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
                 )}
               >
                 <div className="flex items-center gap-2.5 text-xs">
                   <span
                     className={cn(
-                      "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
+                      "w-3.5 h-3.5 border flex items-center justify-center shrink-0",
                       gameDirMode === "external"
-                        ? "border-[var(--signal)]"
+                        ? "border-[var(--trace)]"
                         : "border-[var(--border-strong)]"
                     )}
                   >
                     {gameDirMode === "external" && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal)]" />
+                      <span className="w-1.5 h-1.5 bg-[var(--trace)]" />
                     )}
                   </span>
                   <span className="font-medium flex items-center gap-1.5">
@@ -370,7 +370,7 @@ export function CreateInstancePanel({
                     value={externalDirPath}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setExternalDirPath(e.target.value)}
-                    className="w-full h-8 px-2.5 text-[11px] font-mono-tech bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                    className="w-full h-8 px-2.5 text-[11px] font-mono-tech bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                   />
                 )}
               </div>
@@ -411,7 +411,7 @@ export function CreateInstancePanel({
                     className={cn(
                       "h-8 px-3 border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer",
                       active
-                        ? "border-[var(--signal)] bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
+                        ? "border-[var(--trace)] bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
                         : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                     )}
                   >
@@ -434,7 +434,7 @@ export function CreateInstancePanel({
                   value={versionSearch}
                   onChange={(e) => setVersionSearch(e.target.value)}
                   placeholder="快速过滤，如 1.20.1"
-                  className="w-full h-9.5 pl-8 pr-2.5 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                  className="w-full h-9.5 pl-8 pr-2.5 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                 />
               </div>
 
@@ -442,7 +442,7 @@ export function CreateInstancePanel({
                 value={selectedVersion}
                 onChange={(e) => setSelectedVersion(e.target.value)}
                 disabled={loadingVersions}
-                className="sm:col-span-3 h-9.5 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                className="sm:col-span-3 h-9.5 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
               >
                 {filteredVersions.length > 0 ? (
                   filteredVersions.map((v) => (
@@ -481,7 +481,7 @@ export function CreateInstancePanel({
                       !compatible
                         ? "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/40 text-[var(--text-muted)] opacity-35 cursor-not-allowed"
                         : active
-                        ? "border-[var(--signal)] bg-[var(--signal)] text-[var(--signal-ink)] font-bold cursor-pointer"
+                        ? "border-[var(--trace)] bg-[var(--signal)] text-[var(--signal-ink)] font-bold cursor-pointer"
                         : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
                     )}
                   >

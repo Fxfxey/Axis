@@ -97,7 +97,7 @@ export function ScreenshotsView({
               <div
                 key={shot.id}
                 onClick={() => setPreview(shot)}
-                className="group border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] transition-colors cursor-pointer overflow-hidden"
+                className="group border border-[var(--border-hairline)] hover:border-[var(--trace)] bg-[var(--bg-panel)] transition-colors cursor-pointer overflow-hidden"
               >
                 <div className="aspect-video relative bg-[var(--bg-canvas)] flex items-center justify-center overflow-hidden">
                   {imgSrc ? (
@@ -133,7 +133,7 @@ export function ScreenshotsView({
       {preview && (
         <div
           onClick={() => setPreview(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-6"
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -156,7 +156,8 @@ export function ScreenshotsView({
               )}
               <button
                 onClick={() => setPreview(null)}
-                className="absolute top-3 right-3 w-8 h-8 bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                aria-label="关闭预览"
+                className="absolute top-3 right-3 w-8 h-8 bg-black/70 hover:bg-[#b3261e] text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -203,129 +204,40 @@ export function ScreenshotsView({
   );
 }
 
-/* ==================== 2. Multiplayer P2P Tunnel ==================== */
+/* ==================== 2. Multiplayer P2P Tunnel (Planned for v0.5) ==================== */
 export function MultiplayerView({ onNotify }: { onNotify: (msg: string) => void }) {
-  const [roomActive, setRoomActive] = useState(false);
-  const [joinCode, setJoinCode] = useState("");
-  const roomCode = "LMNA-8492-X7Q";
-
   return (
     <div className="space-y-4 pb-8">
       <div className="border-b border-[var(--border-hairline)] pb-4">
         <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
-          05 // P2P ENCRYPTED LAN TUNNEL
+          05 // P2P LAN TUNNEL
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">联机隧道</h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center">
-                <Radio className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold">建立主机隧道</h2>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  自动监听游戏内局域网端口并穿透 NAT
-                </p>
-              </div>
-            </div>
-            <span
-              className={cn(
-                "font-mono-tech text-[10px] px-2 py-0.5 border",
-                roomActive
-                  ? "border-[var(--signal)] bg-[var(--signal-soft)] font-bold"
-                  : "border-[var(--border-hairline)] text-[var(--text-muted)]"
-              )}
-            >
-              {roomActive ? "ONLINE · 18ms" : "STANDBY"}
-            </span>
+      <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-8 ef-hatch space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center">
+            <Radio className="w-5 h-5 text-[var(--text-secondary)]" />
           </div>
-
-          {roomActive ? (
-            <div className="space-y-3">
-              <div className="p-3.5 bg-[var(--bg-canvas)] border border-[var(--signal)] flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">
-                    INVITE_CODE // 房间密钥
-                  </div>
-                  <div className="text-xl font-mono-tech font-extrabold tracking-widest mt-0.5">
-                    {roomCode}
-                  </div>
-                </div>
-                <button
-                  onClick={() => onNotify(`已复制联机邀请码：${roomCode}`)}
-                  className="h-8.5 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  复制密钥
-                </button>
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] flex items-center justify-between">
-                <span className="flex items-center gap-1.5 font-mono-tech text-[11px]">
-                  <Users className="w-3.5 h-3.5" />
-                  等待好友通过邀请码接入（需配置中继/穿透服务）
-                </span>
-                <button
-                  onClick={() => {
-                    setRoomActive(false);
-                    onNotify("已关闭本地联机房间");
-                  }}
-                  className="text-rose-400 hover:underline text-xs cursor-pointer"
-                >
-                  关闭房间
-                </button>
-              </div>
+          <div>
+            <div className="font-mono-tech text-[10px] text-[var(--text-muted)]">
+              STATUS // PLANNED (v0.5)
             </div>
-          ) : (
-            <button
-              onClick={() => {
-                setRoomActive(true);
-                onNotify("已建立 P2P 联机隧道，等待游戏开放局域网端口");
-              }}
-              className="w-full h-10 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold cursor-pointer"
-            >
-              建立 P2P 联机房间
-            </button>
-          )}
+            <h2 className="text-base font-bold mt-0.5">P2P 局域网联机隧道暂未启用</h2>
+          </div>
         </div>
-
-        <div className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 border border-[var(--border-strong)] bg-[var(--bg-canvas)] flex items-center justify-center">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold">接入好友房间</h2>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                输入邀请码后自动映射到本地 `127.0.0.1` 局域网列表
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              placeholder="输入密钥，例如 LMNA-8492-X7Q"
-              className="flex-1 h-10 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
-            />
-            <button
-              onClick={() => {
-                if (!joinCode.trim()) {
-                  onNotify("请输入好友邀请码");
-                  return;
-                }
-                onNotify(`正在连接 ${joinCode.trim()}，映射至 127.0.0.1:25565`);
-              }}
-              className="h-10 px-5 border border-[var(--border-strong)] hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] hover:border-transparent text-xs font-bold cursor-pointer transition-colors"
-            >
-              接入
-            </button>
-          </div>
+        <p className="text-xs text-[var(--text-secondary)] max-w-2xl leading-relaxed">
+          联机隧道后端（自动监听游戏内局域网端口、穿透 NAT 与本地端口映射）计划在 v0.5 阶段接入。在真实穿透服务就绪前，此处不提供模拟房间号或虚拟延迟数据。
+        </p>
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            onClick={() => onNotify("P2P 联机隧道计划在 v0.5 阶段上线")}
+            className="h-8.5 px-4 border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5" />
+            查看规划状态
+          </button>
         </div>
       </div>
     </div>
@@ -541,7 +453,7 @@ export function AccountsView({
                 value={offlineName}
                 onChange={(e) => setOfflineName(e.target.value)}
                 placeholder="输入离线用户名..."
-                className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
               />
               <button
                 onClick={() => {
@@ -634,12 +546,12 @@ export function ConsoleView({
           {diagnoses.map((d) => (
             <div
               key={d.code}
-              className="border-l-4 border-l-rose-500 border border-rose-500/35 bg-rose-500/10 p-4 flex items-start gap-3"
+              className="border-l-4 border-l-[var(--trace)] border border-[var(--border-strong)] bg-[var(--signal-soft)] p-4 flex items-start gap-3"
             >
-              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[var(--trace)] shrink-0 mt-0.5" />
               <div className="space-y-1 text-xs">
-                <div className="font-bold text-rose-300 flex items-center gap-2">
-                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-rose-500/20">
+                <div className="font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-[var(--signal)] text-[var(--signal-ink)] font-bold">
                     {d.code}
                   </span>
                   <span>{d.title}</span>
@@ -761,7 +673,7 @@ export function SettingsView({
               className={cn(
                 "p-3.5 border text-left transition-colors cursor-pointer relative",
                 mirror === m.id
-                  ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                  ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                   : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
               )}
             >

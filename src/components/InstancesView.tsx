@@ -222,7 +222,7 @@ export function InstancesView({
           <div
             className={cn(
               "space-y-3 transition-colors",
-              modDragOver && "ring-2 ring-[var(--signal)] bg-[var(--signal-soft)]/30 p-2"
+              modDragOver && "ring-2 ring-[var(--trace)] bg-[var(--signal-soft)]/30 p-2"
             )}
             onDragOver={(e) => {
               e.preventDefault();
@@ -356,7 +356,7 @@ export function InstancesView({
                       {mod.hasUpdate && mod.latestVersion && (
                         <button
                           onClick={() => onUpdateMod(detailInstance.id, mod.id)}
-                          className="h-7 px-2.5 border border-[var(--signal)] text-[11px] font-mono-tech hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] transition-colors cursor-pointer"
+                          className="h-7 px-2.5 border border-[var(--trace)] text-[11px] font-mono-tech hover:bg-[var(--signal)] hover:text-[var(--signal-ink)] transition-colors cursor-pointer"
                         >
                           ↑ {mod.latestVersion}
                         </button>
@@ -367,7 +367,7 @@ export function InstancesView({
                         className={cn(
                           "w-11 h-5.5 border transition-colors p-0.5 cursor-pointer flex items-center",
                           mod.enabled
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)] justify-end"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)] justify-end"
                             : "border-[var(--border-strong)] bg-[var(--bg-canvas)] justify-start"
                         )}
                         aria-label={`切换 ${mod.name}`}
@@ -541,7 +541,7 @@ export function InstancesView({
                         if (!renameDraft) setRenameDraft(detailInstance.name);
                       }}
                       onChange={(e) => setRenameDraft(e.target.value)}
-                      className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                      className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                     />
                     <button
                       onClick={() => {
@@ -582,7 +582,7 @@ export function InstancesView({
                           className={cn(
                             "w-10 h-10 border flex items-center justify-center cursor-pointer transition-colors",
                             activeIcon
-                              ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                              ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                               : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                           )}
                         >
@@ -858,7 +858,7 @@ export function InstancesView({
 
       {/* Inline .minecraft Scanner & Importer */}
       {showImportPanel && (
-        <div className="border border-[var(--signal)] bg-[var(--bg-panel)] p-4 space-y-3">
+        <div className="border border-[var(--trace)] bg-[var(--bg-panel)] p-4 space-y-3">
           <div className="font-mono-tech text-[11px] font-bold">
             IMPORT_LEGACY // 扫描已有 .minecraft 目录（兼容 HMCL / PCL / 官方启动器）
           </div>
@@ -868,7 +868,7 @@ export function InstancesView({
               value={dotMcPath}
               onChange={(e) => setDotMcPath(e.target.value)}
               placeholder="输入 .minecraft 目录路径，例如 E:\Game Tools\HMCL\.minecraft"
-              className="flex-1 min-w-[260px] h-9 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+              className="flex-1 min-w-[260px] h-9 px-3 text-xs font-mono-tech bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
             />
             <button
               disabled={scanningDotMc}
@@ -924,7 +924,7 @@ export function InstancesView({
             <div
               key={inst.id}
               onClick={() => onOpenDetail(inst.id)}
-              className="group border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] transition-colors cursor-pointer flex flex-col"
+              className="group border border-[var(--border-hairline)] hover:border-[var(--trace)] bg-[var(--bg-panel)] transition-colors cursor-pointer flex flex-col"
             >
               <div
                 className="h-32 p-4 relative flex flex-col justify-between overflow-hidden"

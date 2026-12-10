@@ -1,11 +1,10 @@
-use crate::downloader::{download_verified_file, download_verified_file_quiet};
+use crate::downloader::{download_verified_file, download_verified_file_quiet, DOWNLOAD_CLIENT};
 use crate::install::{has_missing_version_files, install_minecraft_version};
 use crate::java::scan_local_javas;
 use crate::launcher::get_lumina_root;
 use crate::mirrors::rewrite_url;
 use crate::models::DownloadProgressEvent;
 use futures_util::stream::{self, StreamExt};
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
@@ -54,16 +53,13 @@ pub fn maven_coord_to_rel_path(coord: &str) -> Option<String> {
     }
 }
 
-fn build_http_client() -> Result<Client, String> {
-    Client::builder()
+async fn fetch_text_with_fallback(primary: &str, fallback: Option<&str>) -> Result<String, String> {
+    if let Ok(resp) = DOWNLOAD_CLIENT
+        .get(primary)
         .timeout(Duration::from_secs(20))
-        .user_agent("AxisLauncher/0.3.0")
-        .build()
-        .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))
-}
-
-async fn fetch_text_with_fallback(client: &Client, primary: &str, fallback: Option<&str>) -> Result<String, String> {
-    if let Ok(resp) = client.get(primary).send().await {
+        .send()
+        .await
+    {
         if resp.status().is_success() {
             if let Ok(txt) = resp.text().await {
                 return Ok(txt);
@@ -71,8 +67,9 @@ async fn fetch_text_with_fallback(client: &Client, primary: &str, fallback: Opti
         }
     }
     if let Some(fb) = fallback {
-        let resp = client
+        let resp = DOWNLOAD_CLIENT
             .get(fb)
+            .timeout(Duration::from_secs(20))
             .send()
             .await
             .map_err(|e| format!("网络请求失败 ({fb}): {e}"))?;
@@ -101,14 +98,12 @@ pub async fn fetch_loader_versions(
     loader: &str,
     mirror: &str,
 ) -> Result<Vec<String>, String> {
-    let client = build_http_client()?;
-
     match loader {
         "Fabric" => {
             let official = format!("https://meta.fabricmc.net/v2/versions/loader/{mc_version}");
             let primary = rewrite_url(&official, mirror);
-            let txt = fetch_text_with_fallback(&client, &primary, Some(&official)).await?;
-            let val: Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+            let txt = fetch_text_with_fallback(&primary, Some(&official)).await?;
+            let val: Value = serde_json::from_str(&txt).map_err(|e| format!("解析 Fabric 版本失败: {e}"))?;
             let list = val
                 .as_array()
                 .map(|arr| {
@@ -123,8 +118,8 @@ pub async fn fetch_loader_versions(
         }
         "Quilt" => {
             let official = format!("https://meta.quiltmc.org/v3/versions/loader/{mc_version}");
-            let txt = fetch_text_with_fallback(&client, &official, None).await?;
-            let val: Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+            let txt = fetch_text_with_fallback(&official, None).await?;
+            let val: Value = serde_json::from_str(&txt).map_err(|e| format!("解析 Quilt 版本失败: {e}"))?;
             let list = val
                 .as_array()
                 .map(|arr| {
@@ -140,7 +135,7 @@ pub async fn fetch_loader_versions(
         "NeoForge" => {
             if mirror == "BMCLAPI" {
                 let bmcl = format!("https://bmclapi2.bangbang93.com/neoforge/list/{mc_version}");
-                if let Ok(txt) = fetch_text_with_fallback(&client, &bmcl, None).await {
+                if let Ok(txt) = fetch_text_with_fallback(&bmcl, None).await {
                     if let Ok(val) = serde_json::from_str::<Value>(&txt) {
                         if let Some(arr) = val.as_array() {
                             let mut vers: Vec<String> = arr
@@ -160,8 +155,8 @@ pub async fn fetch_loader_versions(
 
             if mc_version == "1.20.1" {
                 let url = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/forge";
-                let txt = fetch_text_with_fallback(&client, url, None).await?;
-                let val: Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+                let txt = fetch_text_with_fallback(url, None).await?;
+                let val: Value = serde_json::from_str(&txt).map_err(|e| format!("解析 NeoForge 版本失败: {e}"))?;
                 let mut vers: Vec<String> = val
                     .get("versions")
                     .and_then(|v| v.as_array())
@@ -181,8 +176,8 @@ pub async fn fetch_loader_versions(
             let prefix = neoforge_prefix_for_mc(mc_version)
                 .ok_or_else(|| format!("NeoForge 不支持版本 {mc_version}"))?;
             let url = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
-            let txt = fetch_text_with_fallback(&client, url, None).await?;
-            let val: Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+            let txt = fetch_text_with_fallback(url, None).await?;
+            let val: Value = serde_json::from_str(&txt).map_err(|e| format!("解析 NeoForge 版本失败: {e}"))?;
             let mut vers: Vec<String> = val
                 .get("versions")
                 .and_then(|v| v.as_array())
@@ -201,7 +196,7 @@ pub async fn fetch_loader_versions(
         "Forge" => {
             if mirror == "BMCLAPI" {
                 let bmcl = format!("https://bmclapi2.bangbang93.com/forge/minecraft/{mc_version}");
-                if let Ok(txt) = fetch_text_with_fallback(&client, &bmcl, None).await {
+                if let Ok(txt) = fetch_text_with_fallback(&bmcl, None).await {
                     if let Ok(val) = serde_json::from_str::<Value>(&txt) {
                         if let Some(arr) = val.as_array() {
                             let mut vers: Vec<String> = arr
@@ -221,8 +216,8 @@ pub async fn fetch_loader_versions(
 
             // Fallback: official Forge promotions_slim.json
             let promo_url = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
-            let txt = fetch_text_with_fallback(&client, promo_url, None).await?;
-            let val: Value = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+            let txt = fetch_text_with_fallback(promo_url, None).await?;
+            let val: Value = serde_json::from_str(&txt).map_err(|e| format!("解析 Forge 版本失败: {e}"))?;
             let mut vers = Vec::new();
             if let Some(promos) = val.get("promos").and_then(|p| p.as_object()) {
                 for suffix in ["recommended", "latest"] {
@@ -371,7 +366,6 @@ async fn install_fabric_or_quilt(
     loader_version: &str,
     mirror: &str,
 ) -> Result<LoaderInstallResult, String> {
-    let client = build_http_client()?;
     let task_id = format!("loader-{loader}-{mc_version}");
     emit_progress(
         app,
@@ -392,7 +386,7 @@ async fn install_fabric_or_quilt(
     };
     let primary_url = rewrite_url(&official_profile_url, mirror);
     let profile_text =
-        fetch_text_with_fallback(&client, &primary_url, Some(&official_profile_url)).await?;
+        fetch_text_with_fallback(&primary_url, Some(&official_profile_url)).await?;
     let profile_val: Value =
         serde_json::from_str(&profile_text).map_err(|e| format!("解析 {loader} Profile 失败: {e}"))?;
 
@@ -711,31 +705,29 @@ async fn install_forge_or_neoforge(
             .read_to_string(&mut version_str)
             .map_err(|e| format!("读取 version.json 失败: {e}"))?;
 
-        // Extract bundled `maven/...` and `data/...` entries
+        // Extract bundled `maven/...` and `data/...` entries with Zip Slip protection
         for i in 0..archive.len() {
             if let Ok(mut entry) = archive.by_index(i) {
                 let name = entry.name().to_string();
-                if entry.is_dir() {
+                if entry.is_dir() || name.contains("..") || name.starts_with('/') || name.starts_with('\\') || name.contains(':') {
                     continue;
                 }
                 if let Some(rel) = name.strip_prefix("maven/") {
                     let dest = libraries_clone.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
                     if let Some(parent) = dest.parent() {
-                        let _ = std::fs::create_dir_all(parent);
+                        std::fs::create_dir_all(parent).map_err(|e| format!("创建内嵌库目录失败: {e}"))?;
                     }
                     let mut buf = Vec::new();
-                    if entry.read_to_end(&mut buf).is_ok() {
-                        let _ = std::fs::write(&dest, &buf);
-                    }
+                    entry.read_to_end(&mut buf).map_err(|e| format!("读取内嵌库失败 ({name}): {e}"))?;
+                    std::fs::write(&dest, &buf).map_err(|e| format!("写入内嵌库失败 ({name}): {e}"))?;
                 } else if name.starts_with("data/") {
                     let dest = data_extract_clone.join(name.replace('/', std::path::MAIN_SEPARATOR_STR));
                     if let Some(parent) = dest.parent() {
-                        let _ = std::fs::create_dir_all(parent);
+                        std::fs::create_dir_all(parent).map_err(|e| format!("创建安装数据目录失败: {e}"))?;
                     }
                     let mut buf = Vec::new();
-                    if entry.read_to_end(&mut buf).is_ok() {
-                        let _ = std::fs::write(&dest, &buf);
-                    }
+                    entry.read_to_end(&mut buf).map_err(|e| format!("读取安装数据失败 ({name}): {e}"))?;
+                    std::fs::write(&dest, &buf).map_err(|e| format!("写入安装数据失败 ({name}): {e}"))?;
                 }
             }
         }
@@ -986,5 +978,35 @@ pub async fn install_mod_loader(
             install_forge_or_neoforge(app, mc_version, loader, &resolved_lv, mirror, java_path).await
         }
         other => Err(format!("暂未实现 {other} 自动安装，请先使用 Fabric / Quilt / NeoForge / Forge")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_standard_and_classifier_maven_coords() {
+        assert_eq!(
+            maven_coord_to_rel_path("net.fabricmc:fabric-loader:0.16.9").as_deref(),
+            Some("net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar")
+        );
+        assert_eq!(
+            maven_coord_to_rel_path("[net.neoforged:neoforge:21.1.72:universal]").as_deref(),
+            Some("net/neoforged/neoforge/21.1.72/neoforge-21.1.72-universal.jar")
+        );
+        assert_eq!(
+            maven_coord_to_rel_path("de.oceanlabs.mcp:mcp_config:1.20.1-20230612@zip").as_deref(),
+            Some("de/oceanlabs/mcp/mcp_config/1.20.1-20230612/mcp_config-1.20.1-20230612.zip")
+        );
+        assert!(maven_coord_to_rel_path("invalid-coord").is_none());
+    }
+
+    #[test]
+    fn derives_neoforge_prefixes_for_mc_versions() {
+        assert_eq!(neoforge_prefix_for_mc("1.21").as_deref(), Some("21.0."));
+        assert_eq!(neoforge_prefix_for_mc("1.21.4").as_deref(), Some("21.4."));
+        assert_eq!(neoforge_prefix_for_mc("1.20.4").as_deref(), Some("20.4."));
+        assert!(neoforge_prefix_for_mc("26.1").is_none());
     }
 }

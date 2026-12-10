@@ -20,11 +20,27 @@ pub fn get_lumina_root() -> PathBuf {
 }
 
 /// Unified resolver for both isolated `.lumina/instances/<id>` and external mounted `.minecraft` dirs.
+/// Sanitizes `instance_id` to prevent path traversal out of `.lumina/instances/`.
 pub fn resolve_instance_game_dir(instance_id: &str, external_dir_path: Option<&str>) -> PathBuf {
     if let Some(ext) = external_dir_path.map(|s| s.trim()).filter(|s| !s.is_empty()) {
         return PathBuf::from(ext.replace('/', std::path::MAIN_SEPARATOR_STR));
     }
-    get_lumina_root().join("instances").join(instance_id)
+    let safe_id: String = instance_id
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '\0'))
+        .collect();
+    let safe_id = safe_id.replace("..", "_");
+    let final_id = if safe_id.is_empty() { "default" } else { safe_id.as_str() };
+    get_lumina_root().join("instances").join(final_id)
+}
+
+/// Mask any active access token before emitting game log lines to the frontend.
+fn redact_secret(line: &str, secret: &str) -> String {
+    if secret.len() >= 12 && secret != "offline" && line.contains(secret) {
+        line.replace(secret, "[REDACTED]")
+    } else {
+        line.to_string()
+    }
 }
 
 fn current_mojang_os() -> &'static str {
@@ -206,7 +222,7 @@ fn parse_arguments_from_node(
                 .replace("${natives_directory}", &nat_dir_str)
                 .replace("${version_name}", version_name)
                 .replace("${launcher_name}", "Axis")
-                .replace("${launcher_version}", "0.3.0");
+                .replace("${launcher_version}", env!("CARGO_PKG_VERSION"));
             if !replaced.contains("${") && !replaced.starts_with("-Djava.library.path=") {
                 extra_jvm_args.push(replaced);
             }
@@ -527,7 +543,7 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         "--enable-native-access=ALL-UNNAMED".to_string(),
         format!("-Djava.library.path={}", natives_dir.display()),
         "-Dminecraft.launcher.brand=Axis".to_string(),
-        "-Dminecraft.launcher.version=0.3.0".to_string(),
+        format!("-Dminecraft.launcher.version={}", env!("CARGO_PKG_VERSION")),
     ];
     args.extend(extra_jvm);
 
@@ -544,6 +560,7 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         args.push("-cp".to_string());
         args.push(classpath);
     }
+    let access_token_for_redact = req.access_token.clone();
     args.extend([
         main_class,
         "--username".to_string(),
@@ -589,12 +606,14 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
     if let Some(stdout) = child.stdout.take() {
         let app_clone = app.clone();
         let id_clone = inst_id.clone();
+        let secret = access_token_for_redact.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                let level = if line.contains("ERROR") || line.contains("Exception") {
+                let safe_line = redact_secret(&line, &secret);
+                let level = if safe_line.contains("ERROR") || safe_line.contains("Exception") {
                     "ERROR"
-                } else if line.contains("WARN") {
+                } else if safe_line.contains("WARN") {
                     "WARN"
                 } else {
                     "INFO"
@@ -605,7 +624,7 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
                         instance_id: id_clone.clone(),
                         level: level.to_string(),
                         thread: "Game/STDOUT".to_string(),
-                        message: line,
+                        message: safe_line,
                     },
                 );
             }
@@ -615,16 +634,18 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
     if let Some(stderr) = child.stderr.take() {
         let app_clone = app.clone();
         let id_clone = inst_id.clone();
+        let secret = access_token_for_redact;
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
+                let safe_line = redact_secret(&line, &secret);
                 let _ = app_clone.emit(
                     "game-log",
                     GameLogEvent {
                         instance_id: id_clone.clone(),
                         level: "ERROR".to_string(),
                         thread: "Game/STDERR".to_string(),
-                        message: line,
+                        message: safe_line,
                     },
                 );
             }
@@ -681,4 +702,27 @@ pub fn stop_minecraft_instance(instance_id: &str) -> Result<bool, String> {
     }
 
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_instance_id_against_path_traversal() {
+        let dir = resolve_instance_game_dir("../../etc", None);
+        let dir_str = dir.to_string_lossy();
+        assert!(dir_str.contains(".lumina"));
+        assert!(!dir_str.contains(".."));
+    }
+
+    #[test]
+    fn redacts_access_token_in_game_logs() {
+        let token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.secret";
+        let line = format!("Launching with --accessToken {token} --userType msa");
+        let safe = redact_secret(&line, token);
+        assert!(!safe.contains(token));
+        assert!(safe.contains("[REDACTED]"));
+        assert_eq!(redact_secret("offline mode", "offline"), "offline mode");
+    }
 }

@@ -55,7 +55,7 @@ export const CommandDock = memo(function CommandDock({
           <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between bg-[var(--bg-panel-alt)]">
             <div className="flex items-center gap-2 text-xs font-semibold">
               {activeTasks.length > 0 ? (
-                <Loader2 className="w-3.5 h-3.5 text-[var(--signal)] animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 text-[var(--trace)] animate-spin" />
               ) : (
                 <span className="w-2 h-2 bg-emerald-400" />
               )}
@@ -105,7 +105,7 @@ export const CommandDock = memo(function CommandDock({
                         {isDone ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                         ) : (
-                          <Loader2 className="w-4 h-4 text-[var(--signal)] animate-spin shrink-0 mt-0.5" />
+                          <Loader2 className="w-4 h-4 text-[var(--trace)] animate-spin shrink-0 mt-0.5" />
                         )}
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{task.title}</div>
@@ -117,7 +117,7 @@ export const CommandDock = memo(function CommandDock({
                       <span
                         className={cn(
                           "font-mono-tech text-xs font-bold shrink-0",
-                          isDone ? "text-emerald-400" : "text-[var(--signal)]"
+                          isDone ? "text-emerald-400" : "text-[var(--trace)]"
                         )}
                       >
                         {isDone ? "完成" : `${task.progress}%`}
@@ -297,7 +297,7 @@ export function ToastBanner({
 }) {
   if (!message) return null;
   return (
-    <div className="fixed top-15 right-5 z-50 px-3.5 py-2 glass-industrial border-l-2 border-l-[var(--signal)] shadow-2xl flex items-center gap-3 text-xs">
+    <div className="fixed top-15 right-5 z-50 px-3.5 py-2 glass-industrial border-l-2 border-l-[var(--trace)] shadow-2xl flex items-center gap-3 text-xs">
       <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">SYS</span>
       <span className="font-medium">{message}</span>
       <button

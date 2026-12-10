@@ -444,9 +444,11 @@ export default function App() {
     }
 
     if (launchState.status === "running") {
-      invokeStopInstance(target.id).catch(() => {});
+      invokeStopInstance(target.id).catch((err) => {
+        appendLog("WARN", "Axis/Proc", `终止进程返回异常：${String(err)}`);
+      });
       setLaunchState({ status: "idle", stageText: "", progress: 0 });
-      appendLog("INFO", "Lumina/Proc", `已终止实例 [${target.name}] 的游戏进程。`);
+      appendLog("INFO", "Axis/Proc", `已终止实例 [${target.name}] 的游戏进程。`);
       notify(`已终止运行「${target.name}」`);
       return;
     }
@@ -462,7 +464,7 @@ export default function App() {
     const playerUuid = activeAccount?.uuid || "00000000-0000-3000-8000-000000000001";
     const matchedJava = target.javaPath || javas.find((j) => j.installed)?.path || "javaw";
 
-    setLaunchState({ status: "preparing", stageText: "校验凭证与资源", progress: 45 });
+    setLaunchState({ status: "preparing", stageText: "校验凭证与资源", progress: 0 });
     setDownloadDrawerOpen(true);
     appendLog("INFO", "Axis/Deploy", `开始准备启动 [${target.name}] (MC ${target.mcVersion})...`);
 
@@ -1010,7 +1012,7 @@ export default function App() {
               }}
               onDeleteInstance={async (instId, deleteFiles) => {
                 const target = instances.find((i) => i.id === instId);
-                if (deleteFiles) {
+                if (deleteFiles && !target?.externalDirPath) {
                   try {
                     await invokeDeleteInstanceFolder(instId);
                   } catch (err) {

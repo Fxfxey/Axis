@@ -172,6 +172,7 @@ async fn download_mod_file(
     sha1: Option<String>,
     mirror: String,
 ) -> Result<String, String> {
+    mods::validate_safe_filename(&filename)?;
     let dest = launcher::resolve_instance_game_dir(&instance_id, external_dir_path.as_deref())
         .join("mods")
         .join(&filename);

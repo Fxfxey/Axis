@@ -204,7 +204,7 @@ export function InstanceEmblem({
   return (
     <div
       style={{ width: size, height: size }}
-      className="bg-black/45 border border-white/15 flex items-center justify-center shrink-0 backdrop-blur-xs"
+      className="bg-black/60 border border-white/15 flex items-center justify-center shrink-0"
     >
       <McPixelIcon iconId={iconId} size={Math.round(size * 0.78)} />
     </div>

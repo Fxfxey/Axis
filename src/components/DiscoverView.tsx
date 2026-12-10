@@ -195,7 +195,7 @@ export function DiscoverView({
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
               placeholder="实时搜索 Modrinth，如 sodium..."
-              className="w-full h-8 pl-8 pr-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+              className="w-full h-8 pl-8 pr-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
             />
           </div>
         </div>
@@ -214,7 +214,7 @@ export function DiscoverView({
             <div
               key={`${item.source}-${item.id}`}
               onClick={() => openInspector(item)}
-              className="border border-[var(--border-hairline)] hover:border-[var(--signal)] bg-[var(--bg-panel)] p-4 flex items-start gap-4 transition-colors cursor-pointer"
+              className="border border-[var(--border-hairline)] hover:border-[var(--trace)] bg-[var(--bg-panel)] p-4 flex items-start gap-4 transition-colors cursor-pointer"
             >
               {item.iconUrl ? (
                 <img
@@ -300,11 +300,11 @@ export function DiscoverView({
       {inspecting && (
         <div
           onClick={() => setInspecting(null)}
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] flex justify-end"
+          className="fixed inset-0 z-40 bg-black/60 flex justify-end"
         >
           <aside
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg h-full bg-[var(--bg-panel)] border-l border-[var(--signal)] flex flex-col shadow-2xl"
+            className="w-full max-w-lg h-full bg-[var(--bg-panel)] border-l border-[var(--trace)] flex flex-col shadow-2xl"
           >
             <div className="p-4 border-b border-[var(--border-hairline)] bg-[var(--bg-panel-alt)] flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">

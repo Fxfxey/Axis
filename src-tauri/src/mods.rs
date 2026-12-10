@@ -1,6 +1,5 @@
 use crate::downloader::download_verified_file;
 use crate::launcher::resolve_instance_game_dir;
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
@@ -37,7 +36,7 @@ pub struct ModUpdateInfo {
     pub size_bytes: u64,
 }
 
-fn validate_safe_filename(filename: &str) -> Result<(), String> {
+pub fn validate_safe_filename(filename: &str) -> Result<(), String> {
     if filename.is_empty()
         || filename.contains('/')
         || filename.contains('\\')
@@ -409,12 +408,6 @@ pub async fn check_mod_updates(
         _ => "fabric",
     };
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("AxisLauncher/0.3.0")
-        .build()
-        .map_err(|e| e.to_string())?;
-
     let body = json!({
         "hashes": hashes,
         "algorithm": "sha1",
@@ -422,8 +415,9 @@ pub async fn check_mod_updates(
         "game_versions": [mc_version],
     });
 
-    let resp = client
+    let resp = crate::downloader::DOWNLOAD_CLIENT
         .post("https://api.modrinth.com/v2/version_files/update")
+        .timeout(Duration::from_secs(15))
         .json(&body)
         .send()
         .await
@@ -543,4 +537,44 @@ pub async fn update_instance_mod(
     }
 
     inspect_mod_jar(&dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_unsafe_mod_filenames() {
+        assert!(validate_safe_filename("sodium-0.6.jar").is_ok());
+        assert!(validate_safe_filename("../evil.jar").is_err());
+        assert!(validate_safe_filename("sub/mod.jar").is_err());
+        assert!(validate_safe_filename("sub\\mod.jar").is_err());
+        assert!(validate_safe_filename("").is_err());
+    }
+
+    #[test]
+    fn parses_fabric_and_toml_mod_metadata() {
+        let fabric = r#"{"id":"sodium","name":"Sodium","version":"0.6.0","authors":["jellysquid3"],"description":"Fast renderer","depends":{"fabric-api":"*","minecraft":"1.21.1"}}"#;
+        let (id, name, ver, authors, _, deps) = parse_fabric_mod_json(fabric).unwrap();
+        assert_eq!(id, "sodium");
+        assert_eq!(name, "Sodium");
+        assert_eq!(ver, "0.6.0");
+        assert_eq!(authors, "jellysquid3");
+        assert_eq!(deps, vec!["fabric-api".to_string()]);
+
+        let toml_src = r#"
+[[mods]]
+modId = "jei"
+version = "${file.jarVersion}"
+displayName = "Just Enough Items"
+authors = "mezz"
+description = "View items and recipes"
+"#;
+        let (tid, tname, tver, tauth, _, _) =
+            parse_mods_toml(toml_src, Some("19.21.0")).unwrap();
+        assert_eq!(tid, "jei");
+        assert_eq!(tname, "Just Enough Items");
+        assert_eq!(tver, "19.21.0");
+        assert_eq!(tauth, "mezz");
+    }
 }

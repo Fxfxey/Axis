@@ -150,14 +150,14 @@ export function CommandPalette({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-start justify-center pt-20 px-4"
+      className="fixed inset-0 z-50 bg-black/75 flex items-start justify-center pt-20 px-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl glass-industrial border-[var(--signal)] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl glass-industrial border-[var(--trace)] shadow-2xl overflow-hidden"
       >
         <div className="flex items-center gap-3 px-4 h-12 border-b border-[var(--border-hairline)] bg-[var(--bg-panel-alt)]">
-          <Search className="w-4 h-4 text-[var(--signal)] shrink-0" />
+          <Search className="w-4 h-4 text-[var(--trace)] shrink-0" />
           <input
             ref={inputRef}
             type="text"

@@ -13,17 +13,22 @@ pub struct ImportedVersionInfo {
     pub path: String,
 }
 
-/// Open an external HTTP/HTTPS URL in the OS default web browser.
+/// Open an external HTTP/HTTPS URL safely in the OS default web browser (no shell metacharacter injection).
 pub fn open_external_url(url: &str) -> Result<(), String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("链接包含非法空白或控制字符".to_string());
+    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|e| format!("无效的链接地址: {e}"))?;
+    if !matches!(parsed.scheme(), "https" | "http") {
         return Err("仅允许打开 HTTP/HTTPS 链接".to_string());
     }
+    let safe_url = parsed.as_str();
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/C", "start", "", trimmed])
+        Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", safe_url])
             .spawn()
             .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
     }
@@ -31,7 +36,7 @@ pub fn open_external_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         Command::new("open")
-            .arg(trimmed)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
     }
@@ -39,7 +44,7 @@ pub fn open_external_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         Command::new("xdg-open")
-            .arg(trimmed)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
     }

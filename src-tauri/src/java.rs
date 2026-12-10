@@ -1,7 +1,6 @@
-use crate::downloader::download_verified_file;
+use crate::downloader::{download_verified_file, DOWNLOAD_CLIENT};
 use crate::launcher::get_lumina_root;
 use crate::models::{DownloadProgressEvent, JavaRuntimeInfo};
-use reqwest::Client;
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -162,17 +161,16 @@ fn adoptium_arch() -> &'static str {
 async fn resolve_temurin_download_url(major: u32, mirror: &str) -> Result<(String, String), String> {
     let os = adoptium_os();
     let arch = adoptium_arch();
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("AxisLauncher/0.4.0")
-        .build()
-        .map_err(|e| e.to_string())?;
-
     let api_url = format!(
         "https://api.adoptium.net/v3/assets/latest/{major}/hotspot?architecture={arch}&image_type=jre&os={os}&vendor=eclipse"
     );
 
-    if let Ok(resp) = client.get(&api_url).send().await {
+    if let Ok(resp) = DOWNLOAD_CLIENT
+        .get(&api_url)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+    {
         if resp.status().is_success() {
             if let Ok(val) = resp.json::<Value>().await {
                 if let Some(pkg) = val

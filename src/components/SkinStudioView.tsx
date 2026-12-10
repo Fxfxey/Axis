@@ -394,7 +394,7 @@ export function SkinStudioView({
             type="button"
             onClick={() => setShakeNonce((n) => n + 1)}
             title="点击逗角色抖动"
-            className="px-3.5 py-1 bg-black/70 hover:bg-black/85 border border-white/15 hover:border-[var(--signal)] font-mono-tech text-sm font-bold text-white tracking-wide mb-1 cursor-pointer active:scale-95 transition-all select-none"
+            className="px-3.5 py-1 bg-black/70 hover:bg-black/85 border border-white/15 hover:border-[var(--trace)] font-mono-tech text-sm font-bold text-white tracking-wide mb-1 cursor-pointer active:scale-95 transition-all select-none"
           >
             {active.username}
           </button>
@@ -429,7 +429,7 @@ export function SkinStudioView({
             className={cn(
               "h-9.5 border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
               subPanel === "edit"
-                ? "border-[var(--signal)] bg-[var(--signal)] text-[var(--signal-ink)]"
+                ? "border-[var(--trace)] bg-[var(--signal)] text-[var(--signal-ink)]"
                 : "border-[var(--border-strong)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)]"
             )}
           >
@@ -441,7 +441,7 @@ export function SkinStudioView({
             className={cn(
               "h-9.5 border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
               subPanel === "armor"
-                ? "border-[var(--signal)] bg-[var(--signal)] text-[var(--signal-ink)]"
+                ? "border-[var(--trace)] bg-[var(--signal)] text-[var(--signal-ink)]"
                 : "border-[var(--border-strong)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)]"
             )}
           >
@@ -511,7 +511,7 @@ export function SkinStudioView({
 
         {/* Sub-Panel A: Lookup Player Skin */}
         {subPanel === "lookup" && (
-          <div className="border border-[var(--signal)] bg-[var(--bg-panel)] p-4 flex flex-wrap items-center gap-2.5">
+          <div className="border border-[var(--trace)] bg-[var(--bg-panel)] p-4 flex flex-wrap items-center gap-2.5">
             <span className="font-mono-tech text-[11px] font-bold">PLAYER_LOOKUP //</span>
             <input
               type="text"
@@ -519,7 +519,7 @@ export function SkinStudioView({
               onChange={(e) => setLookupName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleLookupPlayerSkin()}
               placeholder="输入 Minecraft 正版玩家 ID（如 Notch / Jeb_）"
-              className="flex-1 min-w-[200px] h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+              className="flex-1 min-w-[200px] h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
             />
             <button
               onClick={handleLookupPlayerSkin}
@@ -538,7 +538,7 @@ export function SkinStudioView({
 
         {/* Sub-Panel B: Edit Skin & Real Official Capes */}
         {subPanel === "edit" && (
-          <div className="border border-[var(--signal)] bg-[var(--bg-panel)] p-5 space-y-5 flex-1 flex flex-col justify-between">
+          <div className="border border-[var(--trace)] bg-[var(--bg-panel)] p-5 space-y-5 flex-1 flex flex-col justify-between">
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
                 <div>
@@ -602,20 +602,20 @@ export function SkinStudioView({
                       className={cn(
                         "h-9.5 px-3 border text-xs text-left flex items-center gap-2 cursor-pointer transition-colors",
                         draftModel === arm.id
-                          ? "border-[var(--signal)] bg-[var(--signal-soft)] font-bold"
+                          ? "border-[var(--trace)] bg-[var(--signal-soft)] font-bold"
                           : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                       )}
                     >
                       <span
                         className={cn(
-                          "w-3 h-3 rounded-full border flex items-center justify-center",
+                          "w-3 h-3 border flex items-center justify-center",
                           draftModel === arm.id
-                            ? "border-[var(--signal)]"
+                            ? "border-[var(--trace)]"
                             : "border-[var(--border-strong)]"
                         )}
                       >
                         {draftModel === arm.id && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal)]" />
+                          <span className="w-1.5 h-1.5 bg-[var(--signal)]" />
                         )}
                       </span>
                       {arm.label}
@@ -652,7 +652,7 @@ export function SkinStudioView({
                     className={cn(
                       "w-24 py-3 border flex flex-col items-center justify-center gap-1.5 text-xs cursor-pointer transition-colors",
                       !draftCapeId
-                        ? "border-[var(--signal)] bg-[var(--signal-soft)] font-bold"
+                        ? "border-[var(--trace)] bg-[var(--signal-soft)] font-bold"
                         : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
                     )}
                   >
@@ -669,7 +669,7 @@ export function SkinStudioView({
                         className={cn(
                           "w-24 p-2 border flex flex-col items-center justify-between gap-2 cursor-pointer transition-all",
                           selected
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                             : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         )}
                       >
@@ -682,7 +682,7 @@ export function SkinStudioView({
                   })}
 
                   {draftCapeId?.startsWith("data:") && (
-                    <div className="w-24 p-2 border border-[var(--signal)] bg-[var(--signal-soft)] flex flex-col items-center justify-between gap-2">
+                    <div className="w-24 p-2 border border-[var(--trace)] bg-[var(--signal-soft)] flex flex-col items-center justify-between gap-2">
                       <CapeFrontThumb src={draftCapeId} alt="自定义披风" />
                       <span className="text-[10px] font-bold">自定义披风</span>
                     </div>
@@ -723,7 +723,7 @@ export function SkinStudioView({
 
         {/* Sub-Panel C: REAL 3D Armor + Official Minecraft Trim Palette Try-On */}
         {subPanel === "armor" && (
-          <div className="border border-[var(--signal)] bg-[var(--bg-panel)] p-5 space-y-5 flex-1 flex flex-col justify-between">
+          <div className="border border-[var(--trace)] bg-[var(--bg-panel)] p-5 space-y-5 flex-1 flex flex-col justify-between">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
                 <div>
@@ -770,7 +770,7 @@ export function SkinStudioView({
                         className={cn(
                           "w-11 h-11 border flex items-center justify-center cursor-pointer transition-all relative",
                           activeSlot
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                             : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         )}
                       >
@@ -806,7 +806,7 @@ export function SkinStudioView({
                         className={cn(
                           "w-10 h-10 border flex items-center justify-center cursor-pointer transition-all",
                           activeMat
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                             : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         )}
                       >
@@ -845,7 +845,7 @@ export function SkinStudioView({
                         className={cn(
                           "w-10 h-10 border flex items-center justify-center cursor-pointer transition-all",
                           activePat
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                             : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         )}
                       >
@@ -884,7 +884,7 @@ export function SkinStudioView({
                         className={cn(
                           "w-10 h-10 border flex items-center justify-center cursor-pointer transition-all",
                           activeTm
-                            ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                            ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                             : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         )}
                       >
@@ -1024,7 +1024,7 @@ export function SkinStudioView({
                     className={cn(
                       "h-64 border bg-[var(--bg-panel)] flex flex-col items-center justify-between p-3 cursor-pointer transition-all relative overflow-hidden",
                       isEquipped
-                        ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                        ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                         : "border-[var(--border-hairline)] hover:border-[var(--border-strong)]"
                     )}
                   >
@@ -1079,7 +1079,7 @@ export function SkinStudioView({
                     className={cn(
                       "h-60 border bg-[var(--bg-panel)] flex flex-col items-center justify-between p-3 cursor-pointer transition-all relative",
                       equipped
-                        ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                        ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                         : "border-[var(--border-hairline)] hover:border-[var(--border-strong)]"
                     )}
                   >
@@ -1153,7 +1153,7 @@ export function SkinStudioView({
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {selected && (
-                          <span className="font-mono-tech text-[11px] font-bold flex items-center gap-1 text-[var(--signal)]">
+                          <span className="font-mono-tech text-[11px] font-bold flex items-center gap-1 text-[var(--trace)]">
                             <Check className="w-3.5 h-3.5" /> ACTIVE
                           </span>
                         )}
@@ -1168,7 +1168,7 @@ export function SkinStudioView({
                             }}
                             disabled={refreshingAccId === acc.id}
                             title="静默续期微软令牌"
-                            className="w-7 h-7 border border-[var(--border-hairline)] hover:border-[var(--signal)] flex items-center justify-center cursor-pointer"
+                            className="w-7 h-7 border border-[var(--border-hairline)] hover:border-[var(--trace)] flex items-center justify-center cursor-pointer"
                           >
                             <RefreshCw
                               className={cn(
@@ -1272,7 +1272,7 @@ export function SkinStudioView({
                   className={cn(
                     "h-10 border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors",
                     showYggdrasil
-                      ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                      ? "border-[var(--trace)] bg-[var(--signal-soft)]"
                       : "border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                   )}
                 >
@@ -1347,7 +1347,7 @@ export function SkinStudioView({
                     </div>
                     <button
                       onClick={() => setYggServer("https://littleskin.cn/api/yggdrasil")}
-                      className="text-[10px] font-mono-tech text-[var(--signal)] hover:underline cursor-pointer"
+                      className="text-[10px] font-mono-tech text-[var(--trace)] hover:underline cursor-pointer"
                     >
                       填充 LittleSkin 官方节点
                     </button>
@@ -1357,7 +1357,7 @@ export function SkinStudioView({
                     value={yggServer}
                     onChange={(e) => setYggServer(e.target.value)}
                     placeholder="认证服务器地址 (如 https://littleskin.cn/api/yggdrasil)"
-                    className="w-full h-9 px-3 text-xs font-mono-tech bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                    className="w-full h-9 px-3 text-xs font-mono-tech bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
@@ -1365,14 +1365,14 @@ export function SkinStudioView({
                       value={yggEmail}
                       onChange={(e) => setYggEmail(e.target.value)}
                       placeholder="邮箱 / 用户名"
-                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                     />
                     <input
                       type="password"
                       value={yggPassword}
                       onChange={(e) => setYggPassword(e.target.value)}
                       placeholder="密码"
-                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -1455,7 +1455,7 @@ export function SkinStudioView({
                   value={offlineName}
                   onChange={(e) => setOfflineName(e.target.value)}
                   placeholder="输入离线用户名..."
-                  className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                  className="flex-1 h-9 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--trace)]"
                 />
                 <button
                   onClick={() => {

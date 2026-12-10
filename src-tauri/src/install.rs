@@ -168,11 +168,7 @@ pub async fn install_minecraft_version(
         .await
         .map_err(|e| format!("创建版本目录失败: {e}"))?;
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("LuminaLauncher/0.3.0")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = &*DOWNLOAD_CLIENT;
 
     // 1. Fetch & save version JSON
     let json_path = version_dir.join(format!("{mc_version}.json"));

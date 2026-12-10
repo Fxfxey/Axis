@@ -106,8 +106,19 @@ pub async fn request_device_code(client_id: Option<String>) -> Result<DeviceCode
         .map_err(|e| format!("请求微软设备码失败: {e}"))?;
 
     if !resp.status().is_success() {
-        let txt = resp.text().await.unwrap_or_default();
-        return Err(format!("微软 OAuth2 响应异常: {txt}"));
+        let status = resp.status();
+        let err_msg = resp
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| {
+                v["error_description"]
+                    .as_str()
+                    .or_else(|| v["error"].as_str())
+                    .map(|s| s.to_string())
+            })
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        return Err(format!("微软 OAuth2 响应异常: {err_msg}"));
     }
 
     resp.json::<DeviceCodeResponse>()
@@ -208,8 +219,19 @@ pub async fn refresh_ms_account(
         .map_err(|e| format!("静默续期微软令牌失败: {e}"))?;
 
     if !resp.status().is_success() {
-        let txt = resp.text().await.unwrap_or_default();
-        return Err(format!("微软令牌续期失败（请重新登录）: {txt}"));
+        let status = resp.status();
+        let err_msg = resp
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| {
+                v["error_description"]
+                    .as_str()
+                    .or_else(|| v["error"].as_str())
+                    .map(|s| s.to_string())
+            })
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        return Err(format!("微软令牌续期失败（请重新登录）: {err_msg}"));
     }
 
     let val: Value = resp.json().await.map_err(|e| e.to_string())?;
