@@ -767,6 +767,75 @@ export async function invokeOpenExternalUrl(url: string): Promise<boolean> {
   return true;
 }
 
+export interface ModpackPreviewInfo {
+  format: "mrpack" | "curseforge" | string;
+  name: string;
+  version_id: string;
+  summary: string;
+  mc_version: string;
+  loader: string;
+  loader_version: string;
+  client_file_count: number;
+}
+
+export interface ModpackImportResultInfo {
+  instance_id: string;
+  name: string;
+  mc_version: string;
+  loader: string;
+  loader_version: string;
+  downloaded_files: number;
+  overrides_extracted: number;
+  message: string;
+}
+
+export async function invokeInspectModpackPath(
+  filePath: string
+): Promise<ModpackPreviewInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<ModpackPreviewInfo>("inspect_modpack_path", { filePath });
+}
+
+export async function invokeInspectModpackBytes(
+  filename: string,
+  bytes: number[]
+): Promise<ModpackPreviewInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<ModpackPreviewInfo>("inspect_modpack_bytes", { filename, bytes });
+}
+
+export async function invokeImportModpackPath(params: {
+  instanceId: string;
+  filePath: string;
+  mirror: string;
+  javaPath?: string;
+}): Promise<ModpackImportResultInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<ModpackImportResultInfo>("import_modpack_path", {
+    instanceId: params.instanceId,
+    filePath: params.filePath,
+    mirror: params.mirror,
+    javaPath: params.javaPath ?? null,
+  });
+}
+
+export async function invokeImportModpackBytes(params: {
+  instanceId: string;
+  filename: string;
+  bytes: number[];
+  mirror: string;
+  javaPath?: string;
+}): Promise<ModpackImportResultInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<ModpackImportResultInfo>("import_modpack_bytes", {
+    instanceId: params.instanceId,
+    filename: params.filename,
+    bytes: params.bytes,
+    mirror: params.mirror,
+    javaPath: params.javaPath ?? null,
+  });
+}
+
 export async function invokeDeleteInstanceFolder(instanceId: string): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   await tauriInvoke<void>("delete_instance_folder", { instanceId });

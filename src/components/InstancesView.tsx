@@ -59,6 +59,7 @@ interface InstancesViewProps {
   onDeleteInstance: (instanceId: string, deleteFiles: boolean) => void;
   onCreateInstance: (payload: CreateInstancePayload) => void;
   onImportDotMc: (items: ImportedDotMcVersion[]) => void;
+  onImportModpackFile: (file: File) => void;
   onNotify: (msg: string) => void;
   screenshots: ScreenshotItem[];
 }
@@ -82,6 +83,7 @@ export function InstancesView({
   onDeleteInstance,
   onCreateInstance,
   onImportDotMc,
+  onImportModpackFile,
   onNotify,
   screenshots,
 }: InstancesViewProps) {
@@ -105,6 +107,7 @@ export function InstancesView({
   const scannedInSessionRef = useRef<Set<string>>(new Set());
   const iconInputRef = useRef<HTMLInputElement | null>(null);
   const modFileInputRef = useRef<HTMLInputElement | null>(null);
+  const modpackInputRef = useRef<HTMLInputElement | null>(null);
 
   const detailInstance = instances.find((i) => i.id === detailInstanceId) ?? null;
 
@@ -970,6 +973,29 @@ export function InstancesView({
               <List className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <input
+            ref={modpackInputRef}
+            type="file"
+            accept=".mrpack,.zip"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) {
+                onImportModpackFile(f);
+                e.target.value = "";
+              }
+            }}
+            className="hidden"
+          />
+
+          <button
+            onClick={() => modpackInputRef.current?.click()}
+            className="h-8.5 px-3 border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            title="导入 Modrinth .mrpack 或 CurseForge .zip 整合包（也支持直接拖入窗口）"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            导入整合包
+          </button>
 
           <button
             onClick={() => {

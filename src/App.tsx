@@ -39,6 +39,10 @@ import {
   invokeDeleteInstanceFolder,
   invokeDeleteInstanceMod,
   invokeGetConfigDir,
+  invokeImportModpackBytes,
+  invokeImportModpackPath,
+  invokeInspectModpackBytes,
+  invokeInspectModpackPath,
   invokeInstallJavaRuntime,
   invokeInstallLocalModBytes,
   invokeInstallModLoader,
@@ -158,6 +162,7 @@ export default function App() {
   const [downloadDrawerOpen, setDownloadDrawerOpen] = useState(false);
   const [installPipeline, setInstallPipeline] = useState<InstallPipelineSpec | null>(null);
   const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
+  const [modpackDragHover, setModpackDragHover] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
 
   const [javas, setJavas] = useState<JavaRuntime[]>([]);
@@ -765,6 +770,196 @@ export default function App() {
     notify(`已创建实例「${name}」，正在部署 ${mcVersion} (${loader})`);
   };
 
+  const startModpackImport = async (
+    preview: {
+      format: string;
+      name: string;
+      version_id: string;
+      summary: string;
+      mc_version: string;
+      loader: string;
+      loader_version: string;
+      client_file_count: number;
+    },
+    runner: (instanceId: string, bestJava?: string) => Promise<{
+      loader_version: string;
+      downloaded_files: number;
+      message: string;
+    } | null>
+  ) => {
+    const instId = `pack-${Date.now()}`;
+    const mcVer = preview.mc_version;
+    const loaderVal = (preview.loader as InstanceItem["loader"]) || "Vanilla";
+    const isModernJava21 = /^1\.(20\.[5-9]|2[1-9])|^[2-9]\d\./.test(mcVer);
+
+    const newInst: InstanceItem = {
+      id: instId,
+      name: preview.name,
+      mcVersion: mcVer,
+      loader: loaderVal,
+      loaderVersion: preview.loader_version || "-",
+      javaVersion: isModernJava21 ? "Java 21+" : "Java 17",
+      memoryMb: 6144,
+      playTimeHours: 0,
+      lastPlayed: "刚导入",
+      modCount: preview.client_file_count,
+      bannerGradient:
+        "radial-gradient(circle at 80% 20%, rgba(217,255,0,0.26), transparent 55%), linear-gradient(135deg, #101216 0%, #1c2028 100%)",
+      accentColor: "#d9ff00",
+      gameDirMode: "isolated",
+      tag: preview.format === "mrpack" ? "MRPACK" : "CURSEFORGE",
+      description:
+        preview.summary ||
+        `导入自 ${preview.format.toUpperCase()} 整合包（${mcVer} · ${loaderVal}）`,
+      mods: [],
+      saves: [],
+    };
+
+    setInstances((prev) => [newInst, ...prev]);
+    setSelectedInstanceId(instId);
+    setActiveTab("instances");
+
+    const steps: InstallPipelineSpec["steps"] = [
+      { taskId: `modpack-extract-${instId}`, label: `解压整合包与覆写配置` },
+      { taskId: `meta-${mcVer}`, label: `拉取 Minecraft ${mcVer} 版本元数据` },
+      { taskId: `client-${mcVer}`, label: `下载 Minecraft ${mcVer} 核心 JAR` },
+      { taskId: `libs-${mcVer}`, label: `校验并补全运行依赖库` },
+      { taskId: `assets-${mcVer}`, label: `下载并校验游戏资产文件` },
+    ];
+    if (loaderVal !== "Vanilla") {
+      steps.push({
+        taskId: `loader-${loaderVal}-${mcVer}`,
+        label: `安装 ${loaderVal} 加载器与补丁处理器`,
+      });
+    }
+    steps.push({
+      taskId: `modpack-files-${instId}`,
+      label: `下载整合包模组与资源文件 (${preview.client_file_count} 项)`,
+    });
+
+    setInstallPipeline({
+      id: instId,
+      instanceName: preview.name,
+      mcVersion: mcVer,
+      loader: loaderVal,
+      steps,
+      error: null,
+      finished: false,
+    });
+    setPipelineModalOpen(true);
+
+    const bestJava = javas.find((j) => j.installed)?.path;
+    try {
+      const res = await runner(instId, bestJava);
+      setInstallPipeline((prev) =>
+        prev && prev.id === instId ? { ...prev, finished: true } : prev
+      );
+      if (res) {
+        setInstances((prev) =>
+          prev.map((inst) =>
+            inst.id === instId
+              ? {
+                  ...inst,
+                  loaderVersion: res.loader_version,
+                  modCount: res.downloaded_files || inst.modCount,
+                }
+              : inst
+          )
+        );
+        notify(res.message);
+      }
+    } catch (err) {
+      const msg = String(err);
+      setInstallPipeline((prev) =>
+        prev && prev.id === instId ? { ...prev, error: msg, finished: true } : prev
+      );
+      appendLog("ERROR", "Modpack", msg);
+      notify(`整合包导入失败：${msg}`);
+    }
+  };
+
+  const handleImportModpackPath = async (filePath: string) => {
+    if (!isTauriRuntime()) {
+      notify("请在原生桌面窗口中拖入整合包");
+      return;
+    }
+    try {
+      const preview = await invokeInspectModpackPath(filePath);
+      if (!preview) return;
+      await startModpackImport(preview, (instId, bestJava) =>
+        invokeImportModpackPath({
+          instanceId: instId,
+          filePath,
+          mirror,
+          javaPath: bestJava,
+        })
+      );
+    } catch (err) {
+      appendLog("ERROR", "Modpack", String(err));
+      notify(`识别整合包失败：${String(err)}`);
+    }
+  };
+
+  const handleImportModpackFile = async (file: File) => {
+    if (!isTauriRuntime()) {
+      notify(`浏览器预览模式无法写入磁盘：${file.name}`);
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(buf));
+      const preview = await invokeInspectModpackBytes(file.name, bytes);
+      if (!preview) return;
+      await startModpackImport(preview, (instId, bestJava) =>
+        invokeImportModpackBytes({
+          instanceId: instId,
+          filename: file.name,
+          bytes,
+          mirror,
+          javaPath: bestJava,
+        })
+      );
+    } catch (err) {
+      appendLog("ERROR", "Modpack", String(err));
+      notify(`识别整合包失败：${String(err)}`);
+    }
+  };
+
+  // Global native Tauri file drag-and-drop listener for `.mrpack` / `.zip` modpacks
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | null = null;
+    (async () => {
+      try {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        unlisten = await getCurrentWindow().onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === "enter" || payload.type === "over") {
+            const hasPack =
+              "paths" in payload &&
+              Array.isArray(payload.paths) &&
+              payload.paths.some((p) => /\.(mrpack|zip)$/i.test(p));
+            if (hasPack) setModpackDragHover(true);
+          } else if (payload.type === "leave") {
+            setModpackDragHover(false);
+          } else if (payload.type === "drop") {
+            setModpackDragHover(false);
+            const packPath = payload.paths.find((p) => /\.(mrpack|zip)$/i.test(p));
+            if (packPath) {
+              handleImportModpackPath(packPath);
+            }
+          }
+        });
+      } catch (err) {
+        appendLog("WARN", "Axis/DragDrop", `注册全局拖放监听失败: ${String(err)}`);
+      }
+    })();
+    return () => {
+      unlisten?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mirror, javas]);
+
   const handleImportDotMc = (items: ImportedDotMcVersion[]) => {
     const imported: InstanceItem[] = items.map((item, idx) => ({
       id: `imp-${Date.now()}-${idx}`,
@@ -1128,6 +1323,7 @@ export default function App() {
               }}
               onCreateInstance={handleCreateInstance}
               onImportDotMc={handleImportDotMc}
+              onImportModpackFile={handleImportModpackFile}
               onNotify={notify}
               screenshots={screenshots}
             />
@@ -1379,6 +1575,22 @@ export default function App() {
           setActiveTab("discover");
         }}
       />
+
+      {modpackDragHover && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-6 pointer-events-none">
+          <div className="w-full max-w-md border-2 border-dashed border-[var(--trace)] bg-[var(--bg-panel)] p-8 text-center space-y-2 shadow-2xl">
+            <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+              DROP_TO_IMPORT // 整合包导入
+            </div>
+            <div className="text-lg font-extrabold text-[var(--text-primary)]">
+              松开鼠标以导入整合包
+            </div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              支持 Modrinth .mrpack 与 CurseForge .zip 格式，将自动创建隔离实例并启动完整安装流程
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastBanner message={toast} onClose={() => setToast(null)} />
     </div>
