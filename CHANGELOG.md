@@ -4,6 +4,26 @@
 
 ---
 
+## Axis 0.5.0-beta.1
+
+发布日期 / Published: 2026-12-10
+
+### 中文
+
+#### 新增
+- 支持全局拖动导入 Modrinth `.mrpack` 整合包（以及「实例库 → 导入整合包」文件选择入口）：自动解析 `modrinth.index.json`、过滤仅服务端文件、防护 Zip Slip 路径穿越、释放 `overrides/` 与 `client-overrides/`、自动安装原版与加载器并并发下载校验全部模组与资源文件。
+- 支持识别 CurseForge `.zip` 整合包（`manifest.json`）并释放覆写配置与安装对应加载器。
+- 整合包导入全流程接入独立安装进度面板，一次性按顺序列出全部 7 步进度。
+
+### English
+
+#### Added
+- Added global drag-and-drop and file-picker import for Modrinth `.mrpack` modpacks: parses `modrinth.index.json`, skips server-only files, guards against Zip Slip traversal, extracts `overrides/` and `client-overrides/`, installs the base Minecraft version and mod loader, and concurrently downloads and SHA1-verifies all modpack files.
+- Added CurseForge `.zip` (`manifest.json`) modpack detection, override extraction, and loader installation.
+- Integrated full 7-step modpack import progress into the dedicated Instance Install Pipeline modal.
+
+---
+
 ## Axis 0.4.7
 
 发布日期 / Published: 2026-12-10
