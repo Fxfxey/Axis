@@ -75,7 +75,7 @@ export function TopRulerBar({
           <div className="leading-none">
             <div className="text-xs font-bold tracking-[0.16em] uppercase text-[var(--text-primary)]">AXIS</div>
             <div className="text-[9px] font-mono-tech text-[var(--text-muted)] tracking-widest mt-0.5">
-              v0.4.6 // CONSOLE
+              v0.4.7 // CONSOLE
             </div>
           </div>
         </div>

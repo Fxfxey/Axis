@@ -4,6 +4,40 @@
 
 ---
 
+## Axis 0.4.7
+
+发布日期 / Published: 2026-12-10
+
+### 中文
+
+#### 新增
+- 新增独立「实例安装进度面板」，创建新实例时一次性有序展示全部安装步骤（版本元数据、核心 JAR、依赖库、游戏资产、加载器）与总进度，并支持最小化至后台继续运行。
+- 系统设置新增「外观与语言」及「游戏语言」配置：支持主题**跟随系统深浅色自动切换**（跟随系统 / 深碳黑 / 工业冷白）、启动器界面语言切换（简体中文 / English），以及实例首次启动时的默认游戏语言自动写入（`options.txt`，不覆盖已有实例设置）。
+
+#### 变更
+- 将下载进行中的斜条纹进度条更换为纯色工业进度条，提升浅/深双模视觉观感。
+- Windows 启动游戏优先调用同目录 `java.exe` 并附带 `CREATE_NO_WINDOW` 标志，确保无黑框且完整捕获 JVM 启动异常日志。
+
+#### 修复
+- 修复新建实例挂载外部 `.minecraft` 根目录时被误判为已导入版本目录、导致类路径为空并秒退（`exit_code=1`）的问题。
+- 移除硬编码的 `--enable-native-access=ALL-UNNAMED` 启动参数，避免在旧版本 Java 环境下直接退出。
+
+### English
+
+#### Added
+- Added a dedicated Instance Install Pipeline modal that displays all ordered installation stages (metadata, client JAR, libraries, assets, loader) and overall progress upfront, with background minimization support.
+- Added Appearance & Language settings: automatic OS light/dark theme switching (`System` / `Dark Carbon` / `Light Paper`), launcher UI language switching (`简体中文` / `English`), and default game language written to `options.txt` on an instance's first launch without overwriting existing worlds/instances.
+
+#### Changed
+- Replaced striped download progress bars with a clean solid industrial progress bar across light and dark themes.
+- Prefer sibling `java.exe` with `CREATE_NO_WINDOW` on Windows to capture JVM startup errors into Axis logs without spawning a console window.
+
+#### Fixed
+- Fixed newly created instances mounted to an external `.minecraft` root directory being misclassified as imported version folders and exiting immediately with `exit_code=1`.
+- Removed the hardcoded `--enable-native-access=ALL-UNNAMED` JVM flag to prevent startup failures on older Java runtimes.
+
+---
+
 ## Axis 0.4.6
 
 发布日期 / Published: 2026-12-10
