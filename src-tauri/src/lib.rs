@@ -199,11 +199,15 @@ async fn install_minecraft_version(
 }
 
 #[tauri::command]
-fn scan_instance_mods(
+async fn scan_instance_mods(
     instance_id: String,
     external_dir_path: Option<String>,
 ) -> Result<Vec<LocalModInfo>, String> {
-    mods::scan_instance_mods(&instance_id, external_dir_path.as_deref())
+    tokio::task::spawn_blocking(move || {
+        mods::scan_instance_mods(&instance_id, external_dir_path.as_deref())
+    })
+    .await
+    .map_err(|e| format!("扫描模组线程异常: {e}"))?
 }
 
 #[tauri::command]
@@ -268,11 +272,15 @@ async fn update_instance_mod(
 }
 
 #[tauri::command]
-fn scan_instance_saves(
+async fn scan_instance_saves(
     instance_id: String,
     external_dir_path: Option<String>,
 ) -> Result<Vec<LocalSaveInfo>, String> {
-    saves::scan_instance_saves(&instance_id, external_dir_path.as_deref())
+    tokio::task::spawn_blocking(move || {
+        saves::scan_instance_saves(&instance_id, external_dir_path.as_deref())
+    })
+    .await
+    .map_err(|e| format!("扫描存档线程异常: {e}"))?
 }
 
 #[tauri::command]

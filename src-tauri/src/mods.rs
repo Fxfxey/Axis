@@ -3,10 +3,17 @@ use crate::launcher::resolve_instance_game_dir;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::AppHandle;
+
+/// In-memory cache keyed by full file path -> (size_bytes, modified_ms, parsed LocalModInfo).
+/// Avoids re-opening and re-hashing hundreds of unchanged JARs on large modpacks (e.g. 380+ mods).
+static MOD_SCAN_CACHE: LazyLock<Mutex<HashMap<String, (u64, u64, LocalModInfo)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalModInfo {
@@ -297,6 +304,37 @@ fn inspect_mod_jar(path: &Path) -> Result<LocalModInfo, String> {
     })
 }
 
+fn file_fingerprint(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let size = meta.len();
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    Some((size, mtime))
+}
+
+fn inspect_mod_jar_cached(path: &Path) -> Result<LocalModInfo, String> {
+    let key = path.to_string_lossy().to_string();
+    if let Some((size, mtime)) = file_fingerprint(path) {
+        if let Ok(cache) = MOD_SCAN_CACHE.lock() {
+            if let Some((c_size, c_mtime, cached)) = cache.get(&key) {
+                if *c_size == size && *c_mtime == mtime {
+                    return Ok(cached.clone());
+                }
+            }
+        }
+        let parsed = inspect_mod_jar(path)?;
+        if let Ok(mut cache) = MOD_SCAN_CACHE.lock() {
+            cache.insert(key, (size, mtime, parsed.clone()));
+        }
+        return Ok(parsed);
+    }
+    inspect_mod_jar(path)
+}
+
 /// Scan `<game_dir>/mods` for `*.jar` and `*.jar.disabled`, parsing internal metadata and computing SHA1.
 pub fn scan_instance_mods(
     instance_id: &str,
@@ -319,7 +357,7 @@ pub fn scan_instance_mods(
         if !(fname.ends_with(".jar") || fname.ends_with(".jar.disabled")) {
             continue;
         }
-        if let Ok(info) = inspect_mod_jar(&path) {
+        if let Ok(info) = inspect_mod_jar_cached(&path) {
             mods.push(info);
         }
     }
