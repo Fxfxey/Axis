@@ -23,6 +23,10 @@ import {
 import { SkinStudioView } from "@/components/SkinStudioView";
 import { CommandPalette } from "@/components/CommandPalette";
 import {
+  InstallPipelineModal,
+  InstallPipelineSpec,
+} from "@/components/InstallPipelineModal";
+import {
   ImportedDotMcVersion,
   invokeBackupInstanceSave,
   invokeCheckModUpdates,
@@ -130,6 +134,8 @@ export default function App() {
 
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
   const [downloadDrawerOpen, setDownloadDrawerOpen] = useState(false);
+  const [installPipeline, setInstallPipeline] = useState<InstallPipelineSpec | null>(null);
+  const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
 
   const [javas, setJavas] = useState<JavaRuntime[]>([]);
@@ -639,7 +645,29 @@ export default function App() {
     setSelectedInstanceId(newInst.id);
 
     if (isTauriRuntime()) {
-      setDownloadDrawerOpen(true);
+      const steps: InstallPipelineSpec["steps"] = [
+        { taskId: `meta-${mcVersion}`, label: `拉取 Minecraft ${mcVersion} 版本元数据` },
+        { taskId: `client-${mcVersion}`, label: `下载 Minecraft ${mcVersion} 核心 JAR` },
+        { taskId: `libs-${mcVersion}`, label: `校验并补全运行依赖库` },
+        { taskId: `assets-${mcVersion}`, label: `下载并校验游戏资产文件` },
+      ];
+      if (loader !== "Vanilla") {
+        steps.push({
+          taskId: `loader-${loader}-${mcVersion}`,
+          label: `安装 ${loader} 加载器与补丁处理器`,
+        });
+      }
+      setInstallPipeline({
+        id: newInst.id,
+        instanceName: name,
+        mcVersion,
+        loader,
+        steps,
+        error: null,
+        finished: false,
+      });
+      setPipelineModalOpen(true);
+
       const bestJava = javas.find((j) => j.installed)?.path;
       invokeInstallModLoader({
         mcVersion,
@@ -649,6 +677,9 @@ export default function App() {
         javaPath: bestJava,
       })
         .then((res) => {
+          setInstallPipeline((prev) =>
+            prev && prev.id === newInst.id ? { ...prev, finished: true } : prev
+          );
           if (res) {
             setInstances((prev) =>
               prev.map((inst) =>
@@ -661,8 +692,12 @@ export default function App() {
           }
         })
         .catch((err) => {
-          appendLog("ERROR", "Installer", String(err));
-          notify(`核心/加载器安装提示：${String(err)}`);
+          const msg = String(err);
+          setInstallPipeline((prev) =>
+            prev && prev.id === newInst.id ? { ...prev, error: msg, finished: true } : prev
+          );
+          appendLog("ERROR", "Installer", msg);
+          notify(`核心/加载器安装提示：${msg}`);
         });
     }
     notify(`已创建实例「${name}」，正在部署 ${mcVersion} (${loader})`);
@@ -1208,7 +1243,13 @@ export default function App() {
         onLaunchOrStop={() => handleLaunchOrStop()}
         downloads={downloads}
         drawerOpen={downloadDrawerOpen}
-        onToggleDrawer={() => setDownloadDrawerOpen((v) => !v)}
+        onToggleDrawer={() => {
+          if (installPipeline && !installPipeline.finished && !pipelineModalOpen) {
+            setPipelineModalOpen(true);
+          } else {
+            setDownloadDrawerOpen((v) => !v);
+          }
+        }}
         onClearCompleted={() =>
           setDownloads((prev) => prev.filter((t) => t.status !== "completed"))
         }
@@ -1216,6 +1257,17 @@ export default function App() {
           if (!selectedInstance) return;
           setDetailInstanceId(selectedInstance.id);
           setActiveTab("instances");
+        }}
+      />
+
+      <InstallPipelineModal
+        pipeline={installPipeline}
+        open={pipelineModalOpen}
+        downloads={downloads}
+        onMinimize={() => setPipelineModalOpen(false)}
+        onClose={() => {
+          setPipelineModalOpen(false);
+          setInstallPipeline(null);
         }}
       />
 

@@ -235,25 +235,27 @@ body,
   border: 1px solid var(--border-strong);
 }
 
-@keyframes progressStripeMove {
-  from {
-    background-position: 0 0;
+@keyframes progressSheen {
+  0% {
+    background-position: -120% 0;
   }
-  to {
-    background-position: 24px 0;
+  100% {
+    background-position: 220% 0;
   }
 }
 
+/* Clean, razor-sharp solid progress bar (ink in light mode, signal yellow in dark mode) */
 .progress-stripe-active {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--signal),
-    var(--signal) 8px,
-    color-mix(in srgb, var(--signal) 70%, #000) 8px,
-    color-mix(in srgb, var(--signal) 70%, #000) 16px
+  background-color: var(--trace);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
   );
-  background-size: 24px 24px;
-  animation: progressStripeMove 0.7s linear infinite;
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: progressSheen 1.4s ease-in-out infinite;
 }
 
 @keyframes floatRig {
