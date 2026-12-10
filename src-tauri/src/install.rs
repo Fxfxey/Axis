@@ -171,6 +171,18 @@ pub async fn install_minecraft_version(
     let client = &*DOWNLOAD_CLIENT;
 
     // 1. Fetch & save version JSON
+    let meta_task_id = format!("meta-{mc_version}");
+    let _ = app.emit(
+        "download-progress",
+        DownloadProgressEvent {
+            task_id: meta_task_id.clone(),
+            title: format!("Minecraft {mc_version} 版本元数据"),
+            subtitle: Some("正在校验并拉取版本配置...".to_string()),
+            progress: 20,
+            speed_mbps: 0.0,
+            status: "downloading".to_string(),
+        },
+    );
     let json_path = version_dir.join(format!("{mc_version}.json"));
     let version_json_text = if json_path.exists() {
         fs::read_to_string(&json_path)
@@ -197,6 +209,18 @@ pub async fn install_minecraft_version(
 
     let meta: Value =
         serde_json::from_str(&version_json_text).map_err(|e| format!("解析版本 JSON 失败: {e}"))?;
+
+    let _ = app.emit(
+        "download-progress",
+        DownloadProgressEvent {
+            task_id: meta_task_id,
+            title: format!("Minecraft {mc_version} 版本元数据"),
+            subtitle: Some("版本元数据就绪".to_string()),
+            progress: 100,
+            speed_mbps: 0.0,
+            status: "completed".to_string(),
+        },
+    );
 
     // 2. Download Client JAR
     if let Some(client_dl) = meta.pointer("/downloads/client") {
@@ -382,7 +406,19 @@ pub async fn install_minecraft_version(
                     }
 
                     total_assets = missing_assets.len();
-                    if total_assets > 0 {
+                    if total_assets == 0 {
+                        let _ = app.emit(
+                            "download-progress",
+                            DownloadProgressEvent {
+                                task_id: format!("assets-{mc_version}"),
+                                title: format!("Minecraft {mc_version} 游戏资产"),
+                                subtitle: Some("本地资产已完整，无需重复下载".to_string()),
+                                progress: 100,
+                                speed_mbps: 0.0,
+                                status: "completed".to_string(),
+                            },
+                        );
+                    } else if total_assets > 0 {
                         let done_counter = Arc::new(AtomicUsize::new(0));
                         let fail_counter = Arc::new(AtomicUsize::new(0));
                         let last_asset_emit = Arc::new(StdMutex::new(Instant::now()));

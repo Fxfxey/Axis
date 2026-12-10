@@ -425,8 +425,18 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         .filter(|s| !s.trim().is_empty())
         .map(|s| PathBuf::from(s.replace('/', std::path::MAIN_SEPARATOR_STR)));
 
+    // Distinguish an imported `<dot_mc>/versions/<VerName>` folder (contains `<VerName>.json`)
+    // from a newly created instance mounted to an external `<dot_mc>` working directory.
+    let is_imported_version_dir = external_ver_dir.as_ref().is_some_and(|dir| {
+        let Some(vname) = dir.file_name().map(|n| n.to_string_lossy().to_string()) else {
+            return false;
+        };
+        dir.join(format!("{vname}.json")).exists()
+    });
+
     let (game_dir, assets_dir, libraries_root, versions_root, version_dir, version_name, natives_dir) =
-        if let Some(ext_dir) = external_ver_dir {
+        if is_imported_version_dir {
+            let ext_dir = external_ver_dir.unwrap_or_else(|| root.clone());
             let ver_name = ext_dir
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -452,7 +462,7 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
                 nat_dir,
             )
         } else {
-            // Managed Axis isolated instance
+            // Managed Axis instance (isolated OR newly created with external gameDir)
             if has_missing_version_files(&req.mc_version) {
                 let _ = app.emit(
                     "game-log",
@@ -509,7 +519,8 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
                 req.mc_version.clone()
             };
 
-            let g_dir = root.join("instances").join(&req.instance_id);
+            let g_dir = external_ver_dir
+                .unwrap_or_else(|| resolve_instance_game_dir(&req.instance_id, None));
             (
                 g_dir.clone(),
                 root.join("assets"),
@@ -540,12 +551,18 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
         format!("-Xmx{}M", req.memory_mb),
         "-Xms512M".to_string(),
         "-XX:+UseG1GC".to_string(),
-        "--enable-native-access=ALL-UNNAMED".to_string(),
         format!("-Djava.library.path={}", natives_dir.display()),
         "-Dminecraft.launcher.brand=Axis".to_string(),
         format!("-Dminecraft.launcher.version={}", env!("CARGO_PKG_VERSION")),
     ];
     args.extend(extra_jvm);
+
+    if classpath.is_empty() {
+        return Err(format!(
+            "未解析到版本 {} 的核心类路径（请确认版本文件已完整下载）",
+            version_name
+        ));
+    }
 
     if req.auth_type == "authlib" {
         if let Some(server) = &req.authlib_server {
@@ -586,13 +603,60 @@ pub async fn spawn_minecraft(app: AppHandle, req: LaunchRequest) -> Result<u32, 
     ]);
     args.extend(extra_game);
 
-    let mut child = Command::new(&req.java_path)
-        .args(&args)
+    // On Windows, prefer sibling `java.exe` with CREATE_NO_WINDOW so JVM fatal errors
+    // (e.g. UnsupportedClassVersionError) are captured into Axis logs instead of swallowed by javaw.exe.
+    let effective_java = {
+        let p = PathBuf::from(&req.java_path);
+        if cfg!(target_os = "windows")
+            && p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("javaw.exe"))
+        {
+            let sibling_java = p.with_file_name("java.exe");
+            if sibling_java.exists() {
+                sibling_java.to_string_lossy().to_string()
+            } else {
+                req.java_path.clone()
+            }
+        } else {
+            req.java_path.clone()
+        }
+    };
+
+    let _ = app.emit(
+        "game-log",
+        GameLogEvent {
+            instance_id: req.instance_id.clone(),
+            level: "INFO".to_string(),
+            thread: "Axis/Launch".to_string(),
+            message: format!(
+                "Java={} | MainClass={} | GameDir={}",
+                effective_java,
+                args.iter()
+                    .skip_while(|a| *a != "-cp")
+                    .nth(2)
+                    .map(|s| s.as_str())
+                    .unwrap_or("?"),
+                game_dir.display()
+            ),
+        },
+    );
+
+    let mut cmd = Command::new(&effective_java);
+    cmd.args(&args)
         .current_dir(&game_dir)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd
         .spawn()
-        .map_err(|e| format!("拉起 Java 进程失败 ({}): {e}", req.java_path))?;
+        .map_err(|e| format!("拉起 Java 进程失败 ({effective_java}): {e}"))?;
 
     let pid = child.id().unwrap_or(0);
     if pid > 0 {
