@@ -8,6 +8,7 @@ mod launcher;
 mod loaders;
 mod mirrors;
 mod models;
+mod modpack;
 mod mods;
 mod saves;
 mod store;
@@ -16,6 +17,7 @@ use auth::{DeviceCodeResponse, MinecraftAccountProfile, YggdrasilLoginResult};
 use fs_ops::ImportedVersionInfo;
 use loaders::LoaderInstallResult;
 use models::{JavaRuntimeInfo, LaunchRequest, MirrorLatency, VersionManifest};
+use modpack::{ModpackImportResult, ModpackPreview};
 use mods::{LocalModInfo, ModUpdateInfo};
 use saves::{LocalSaveInfo, SaveBackupResult};
 use serde::Serialize;
@@ -324,6 +326,61 @@ fn stop_instance(instance_id: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn inspect_modpack_path(file_path: String) -> Result<ModpackPreview, String> {
+    tokio::task::spawn_blocking(move || modpack::inspect_modpack_path(&file_path))
+        .await
+        .map_err(|e| format!("解析整合包线程异常: {e}"))?
+}
+
+#[tauri::command]
+async fn inspect_modpack_bytes(
+    filename: String,
+    bytes: Vec<u8>,
+) -> Result<ModpackPreview, String> {
+    tokio::task::spawn_blocking(move || modpack::inspect_modpack_bytes(&filename, &bytes))
+        .await
+        .map_err(|e| format!("解析整合包线程异常: {e}"))?
+}
+
+#[tauri::command]
+async fn import_modpack_path(
+    app: tauri::AppHandle,
+    instance_id: String,
+    file_path: String,
+    mirror: String,
+    java_path: Option<String>,
+) -> Result<ModpackImportResult, String> {
+    modpack::import_modpack_from_path(
+        &app,
+        &instance_id,
+        &file_path,
+        &mirror,
+        java_path.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn import_modpack_bytes(
+    app: tauri::AppHandle,
+    instance_id: String,
+    filename: String,
+    bytes: Vec<u8>,
+    mirror: String,
+    java_path: Option<String>,
+) -> Result<ModpackImportResult, String> {
+    modpack::import_modpack_from_bytes(
+        &app,
+        &instance_id,
+        &filename,
+        bytes,
+        &mirror,
+        java_path.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
 fn delete_instance_folder(instance_id: String) -> Result<(), String> {
     fs_ops::delete_isolated_instance_folder(&instance_id)
 }
@@ -364,6 +421,10 @@ pub fn run() {
             open_local_folder,
             open_external_url,
             scan_dot_minecraft,
+            inspect_modpack_path,
+            inspect_modpack_bytes,
+            import_modpack_path,
+            import_modpack_bytes,
             delete_instance_folder
         ])
         .run(tauri::generate_context!())
