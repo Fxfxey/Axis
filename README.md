@@ -52,8 +52,11 @@ lumina-launcher/
 
 ## 开源致谢与协议
 
-- 本项目基于 **[MIT License](./LICENSE)** 开源，所依赖的第三方开源库列表见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
-- 特别致谢 `Tauri`、`skinview3d`、`Three.js`、`Modrinth API`、`BMCLAPI`，以及在交互与生态体验上给予灵感的优秀社区项目（`Prism Launcher`、`Modrinth App`、`Axolotl Launcher`、`HMCL`）。
+- 本项目基于 **[MIT License](./LICENSE)** 开源，所依赖的第三方开源库列表见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)，内嵌字体版权与许可文本见 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)。
+- **内嵌字体声明**：
+  - **HarmonyOS Sans（华为鸿蒙黑体）**：Copyright © Huawei Device Co., Ltd. All rights reserved. 依据《HarmonyOS Sans 字体使用许可协议》免费嵌入与分发，不得单独售卖字体文件。
+  - **Noto Sans（思源黑体 / Google Noto Fonts）**：Copyright © Google LLC，依据 **SIL Open Font License 1.1 (OFL-1.1)** 许可使用。
+- 特别致谢 `Tauri`、`skinview3d`、`Three.js`、`Modrinth API`、`BMCLAPI`、`endfield-ui-skill`，以及在交互与生态体验上给予灵感的优秀社区项目（`Prism Launcher`、`Modrinth App`、`Axolotl Launcher`、`HMCL`）。
 
 ## 免责声明
 

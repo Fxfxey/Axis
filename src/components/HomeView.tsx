@@ -15,7 +15,7 @@ import {
   InstanceEmblem,
   McPixelIcon,
 } from "@/components/McIcons";
-import { invokeOpenLocalFolder } from "@/services/launcherApi";
+import { invokeOpenLocalFolder, resolveLocalAssetUrl } from "@/services/launcherApi";
 import { cn } from "@/lib/utils";
 
 interface HomeViewProps {
@@ -86,10 +86,10 @@ export function HomeView({
                 <span className="px-2 py-0.5 bg-[var(--signal)] text-[var(--signal-ink)] font-mono-tech text-[11px] font-extrabold tracking-wider">
                   UNIT-0{selectedIndex + 1}
                 </span>
-                <span className="px-2 py-0.5 bg-black/55 backdrop-blur-sm border border-white/15 text-zinc-100 text-[11px] font-medium">
+                <span className="px-2 py-0.5 bg-[#161616]/90 border border-white/15 text-zinc-100 text-[11px] font-medium">
                   {selectedInstance.tag}
                 </span>
-                <span className="px-2 py-0.5 bg-black/55 backdrop-blur-sm border border-white/15 text-zinc-300 font-mono-tech text-[11px]">
+                <span className="px-2 py-0.5 bg-[#161616]/90 border border-white/15 text-zinc-300 font-mono-tech text-[11px]">
                   {selectedInstance.mcVersion} // {selectedInstance.loader.toUpperCase()}
                 </span>
               </div>
@@ -139,7 +139,7 @@ export function HomeView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 border border-white/15 bg-black/55 backdrop-blur-md divide-x divide-white/15">
+              <div className="grid grid-cols-3 border border-white/15 bg-[#121316]/92 divide-x divide-white/15">
                 <div className="p-3">
                   <div className="text-[10px] font-mono-tech text-zinc-400 flex items-center gap-1">
                     <Package className="w-3 h-3" /> MOD 装载
@@ -220,23 +220,38 @@ export function HomeView({
             </div>
 
             {screenshots.length === 0 ? (
-              <div className="py-6 text-center text-[11px] font-mono-tech text-[var(--text-muted)] border border-dashed border-[var(--border-hairline)]">
+              <div className="py-6 text-center text-[11px] font-mono-tech text-[var(--text-muted)] border border-[var(--border-hairline)] ef-hatch">
                 暂无本地截图（游戏内按 F2 截图后自动同步）
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
-                {screenshots.slice(0, 2).map((shot) => (
-                  <div
-                    key={shot.id}
-                    onClick={onOpenScreenshots}
-                    className="group relative aspect-video border border-[var(--border-hairline)] overflow-hidden cursor-pointer bg-[var(--bg-canvas)] p-2 flex flex-col justify-end"
-                  >
-                    <div className="text-[11px] font-semibold truncate">{shot.title}</div>
-                    <div className="text-[9px] font-mono-tech text-[var(--text-muted)] truncate">
-                      {shot.instanceName}
+                {screenshots.slice(0, 2).map((shot) => {
+                  const imgSrc = resolveLocalAssetUrl(shot.path);
+                  return (
+                    <div
+                      key={shot.id}
+                      onClick={onOpenScreenshots}
+                      className="group relative aspect-video border border-[var(--border-hairline)] hover:border-[var(--trace)] overflow-hidden cursor-pointer bg-[var(--bg-canvas)] flex flex-col justify-end"
+                    >
+                      {imgSrc && (
+                        <img
+                          src={imgSrc}
+                          alt={shot.title}
+                          loading="lazy"
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
+                      )}
+                      <div className="relative z-10 p-2 bg-gradient-to-t from-black/85 to-transparent">
+                        <div className="text-[11px] font-semibold text-white truncate">
+                          {shot.title}
+                        </div>
+                        <div className="text-[9px] font-mono-tech text-zinc-300 truncate">
+                          {shot.instanceName}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -28,10 +28,15 @@ import {
   invokeCheckModUpdates,
   invokeDeleteInstanceFolder,
   invokeDeleteInstanceMod,
+  invokeGetConfigDir,
+  invokeInstallJavaRuntime,
   invokeInstallLocalModBytes,
   invokeInstallModLoader,
+  invokeLoadConfigFile,
   invokeNativeDownloadMod,
   invokeNativeLaunch,
+  invokeRefreshMsAccount,
+  invokeSaveConfigFile,
   invokeScanInstanceMods,
   invokeScanInstanceSaves,
   invokeScanLocalScreenshots,
@@ -128,6 +133,9 @@ export default function App() {
   const [commandOpen, setCommandOpen] = useState(false);
 
   const [javas, setJavas] = useState<JavaRuntime[]>([]);
+  const [installingJavaId, setInstallingJavaId] = useState<string | null>(null);
+  const [configDir, setConfigDir] = useState<string | null>(null);
+  const [diskConfigReady, setDiskConfigReady] = useState(!isTauriRuntime());
   const [screenshots, setScreenshots] = useState<ScreenshotItem[]>([]);
   const [mirror, setMirror] = useState<string>(() =>
     loadPersistedState("v3:mirror", "BMCLAPI")
@@ -156,32 +164,115 @@ export default function App() {
     ]);
   };
 
+  // Load & migrate config from `.lumina/config/*.json` on startup (Tauri runtime)
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let activeFlag = true;
+    (async () => {
+      const dir = await invokeGetConfigDir();
+      if (activeFlag && dir) setConfigDir(dir);
+
+      const [diskSettings, diskInstances, diskAccounts] = await Promise.all([
+        invokeLoadConfigFile<{
+          theme?: "dark" | "light";
+          mirror?: string;
+          selectedInstanceId?: string;
+          activeAccountId?: string;
+        }>("settings"),
+        invokeLoadConfigFile<InstanceItem[]>("instances"),
+        invokeLoadConfigFile<AccountItem[]>("accounts"),
+      ]);
+
+      if (!activeFlag) return;
+
+      if (diskSettings) {
+        if (diskSettings.theme) setTheme(diskSettings.theme);
+        if (diskSettings.mirror) setMirror(diskSettings.mirror);
+        if (diskSettings.selectedInstanceId !== undefined)
+          setSelectedInstanceId(diskSettings.selectedInstanceId);
+        if (diskSettings.activeAccountId !== undefined)
+          setActiveAccountId(diskSettings.activeAccountId);
+      } else {
+        await invokeSaveConfigFile("settings", {
+          theme,
+          mirror,
+          selectedInstanceId,
+          activeAccountId,
+        });
+      }
+
+      if (diskInstances) {
+        setInstances(diskInstances);
+        refreshScreenshots(diskInstances);
+      } else {
+        await invokeSaveConfigFile("instances", instances);
+      }
+
+      if (diskAccounts) {
+        setAccounts(
+          diskAccounts.map((a) =>
+            a.type !== "offline" && a.skinDataUrl && !a.accountSkinDataUrl
+              ? {
+                  ...a,
+                  accountSkinDataUrl: a.skinDataUrl,
+                  accountSkinModel: a.skinModel ?? "default",
+                  accountCapeId: a.capeId,
+                }
+              : a
+          )
+        );
+      } else {
+        await invokeSaveConfigFile("accounts", accounts);
+      }
+
+      setDiskConfigReady(true);
+    })();
+    return () => {
+      activeFlag = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("dark", "light");
     root.classList.add(theme);
-    savePersistedState("v3:theme", theme);
-  }, [theme]);
+    const timer = window.setTimeout(() => {
+      savePersistedState("v3:theme", theme);
+      savePersistedState("v3:mirror", mirror);
+      savePersistedState("v3:selectedInstanceId", selectedInstanceId);
+      savePersistedState("v3:activeAccountId", activeAccountId);
+      if (diskConfigReady) {
+        invokeSaveConfigFile("settings", {
+          theme,
+          mirror,
+          selectedInstanceId,
+          activeAccountId,
+        });
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [theme, mirror, selectedInstanceId, activeAccountId, diskConfigReady]);
 
   useEffect(() => {
-    savePersistedState("v3:instances", instances);
-  }, [instances]);
+    const timer = window.setTimeout(() => {
+      savePersistedState("v3:instances", instances);
+      if (diskConfigReady) {
+        invokeSaveConfigFile("instances", instances);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [instances, diskConfigReady]);
 
   useEffect(() => {
-    savePersistedState("v3:selectedInstanceId", selectedInstanceId);
-  }, [selectedInstanceId]);
-
-  useEffect(() => {
-    savePersistedState("v3:accounts", accounts);
-  }, [accounts]);
-
-  useEffect(() => {
-    savePersistedState("v3:activeAccountId", activeAccountId);
-  }, [activeAccountId]);
-
-  useEffect(() => {
-    savePersistedState("v3:mirror", mirror);
-  }, [mirror]);
+    const timer = window.setTimeout(() => {
+      savePersistedState("v3:accounts", accounts);
+      if (diskConfigReady) {
+        invokeSaveConfigFile("accounts", accounts);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [accounts, diskConfigReady]);
 
   const refreshScreenshots = async (instList: InstanceItem[] = instances) => {
     const extraSources = instList
@@ -240,36 +331,68 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Subscribe to real Rust backend events
+  // Subscribe to real Rust backend events with 100ms batching to eliminate IPC render storms
   useEffect(() => {
     let cleanup = () => {};
+    const pendingDownloads = new Map<string, DownloadTask>();
+    const pendingLogs: LogEntry[] = [];
+    let flushTimer: number | null = null;
+
+    const scheduleFlush = () => {
+      if (flushTimer !== null) return;
+      flushTimer = window.setTimeout(() => {
+        flushTimer = null;
+        if (pendingDownloads.size > 0) {
+          const updates = new Map(pendingDownloads);
+          pendingDownloads.clear();
+          setDownloads((prev) => {
+            const next = [...prev];
+            for (const [id, task] of updates) {
+              const idx = next.findIndex((t) => t.id === id);
+              if (idx >= 0) next[idx] = task;
+              else next.unshift(task);
+            }
+            return next;
+          });
+        }
+        if (pendingLogs.length > 0) {
+          const batch = pendingLogs.splice(0, pendingLogs.length);
+          setLogs((prev) => [...prev.slice(-(300 - Math.min(batch.length, 250))), ...batch]);
+        }
+      }, 100);
+    };
+
     subscribeNativeEvents({
       onDownloadProgress: (ev) => {
-        setDownloads((prev) => {
-          const exists = prev.some((t) => t.id === ev.task_id);
-          const nextTask: DownloadTask = {
-            id: ev.task_id,
-            title: ev.title,
-            subtitle: ev.status === "completed" ? "校验通过" : "正在下载与校验...",
-            progress: ev.progress,
-            speed: `${ev.speed_mbps.toFixed(1)} MB/s`,
-            mirror,
-            status: ev.status === "completed" ? "completed" : "downloading",
-          };
-          return exists
-            ? prev.map((t) => (t.id === ev.task_id ? nextTask : t))
-            : [nextTask, ...prev];
+        pendingDownloads.set(ev.task_id, {
+          id: ev.task_id,
+          title: ev.title,
+          subtitle:
+            ev.subtitle ||
+            (ev.status === "completed" ? "校验通过" : "正在下载与校验..."),
+          progress: ev.progress,
+          speed: `${ev.speed_mbps.toFixed(1)} MB/s`,
+          mirror,
+          status: ev.status === "completed" ? "completed" : "downloading",
         });
+        scheduleFlush();
       },
       onGameLog: (ev) => {
         const lvl = ev.level === "ERROR" || ev.level === "WARN" ? ev.level : "INFO";
-        appendLog(lvl, ev.thread, ev.message);
+        pendingLogs.push({
+          id: `log-${Date.now()}-${Math.random()}`,
+          time: nowTime(),
+          level: lvl,
+          thread: ev.thread,
+          message: ev.message,
+        });
+        scheduleFlush();
       },
       onGameExited: (ev) => {
         setLaunchState({ status: "idle", stageText: "", progress: 0 });
         appendLog(
           ev.exit_code === 0 ? "INFO" : "WARN",
-          "Lumina/Proc",
+          "Axis/Proc",
           `游戏进程已退出 (exit_code=${ev.exit_code})`
         );
         if (ev.exit_code !== 0) {
@@ -279,7 +402,10 @@ export default function App() {
     }).then((unsub) => {
       cleanup = unsub;
     });
-    return () => cleanup();
+    return () => {
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
+      cleanup();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mirror]);
 
@@ -336,33 +462,75 @@ export default function App() {
     const playerUuid = activeAccount?.uuid || "00000000-0000-3000-8000-000000000001";
     const matchedJava = target.javaPath || javas.find((j) => j.installed)?.path || "javaw";
 
-    setLaunchState({ status: "preparing", stageText: "校验与补全资源", progress: 45 });
+    setLaunchState({ status: "preparing", stageText: "校验凭证与资源", progress: 45 });
     setDownloadDrawerOpen(true);
-    appendLog("INFO", "Lumina/Deploy", `开始准备启动 [${target.name}] (MC ${target.mcVersion})...`);
+    appendLog("INFO", "Axis/Deploy", `开始准备启动 [${target.name}] (MC ${target.mcVersion})...`);
 
-    invokeNativeLaunch({
-      instance_id: target.id,
-      mc_version: target.mcVersion,
-      loader: target.loader,
-      loader_version: target.loaderVersion !== "-" ? target.loaderVersion : undefined,
-      java_path: matchedJava,
-      memory_mb: target.memoryMb,
-      username: playerName,
-      uuid: playerUuid,
-      access_token: "offline",
-      auth_type: activeAccount?.type ?? "offline",
-      authlib_server: activeAccount?.serverName,
-      external_dir_path: target.externalDirPath,
-      mirror,
-    })
+    (async () => {
+      let launchToken = activeAccount?.accessToken || "offline";
+      let launchName = playerName;
+      let launchUuid = playerUuid;
+
+      // Silent refresh Microsoft OAuth2 token if missing or expiring within 10 minutes
+      if (
+        activeAccount?.type === "microsoft" &&
+        activeAccount.refreshToken &&
+        (!activeAccount.accessToken ||
+          !activeAccount.expiresAtMs ||
+          Date.now() + 600_000 >= activeAccount.expiresAtMs)
+      ) {
+        try {
+          appendLog("INFO", "Axis/Auth", "正在静默续期微软正版访问令牌...");
+          const refreshed = await invokeRefreshMsAccount(activeAccount.refreshToken);
+          if (refreshed) {
+            launchToken = refreshed.access_token;
+            launchName = refreshed.username;
+            launchUuid = refreshed.uuid;
+            setAccounts((prev) =>
+              prev.map((a) =>
+                a.id === activeAccount.id
+                  ? {
+                      ...a,
+                      username: refreshed.username,
+                      uuid: refreshed.uuid,
+                      accessToken: refreshed.access_token,
+                      refreshToken: refreshed.refresh_token ?? a.refreshToken,
+                      expiresAtMs: refreshed.expires_at_ms ?? undefined,
+                      skinDataUrl: refreshed.skin_url ?? a.skinDataUrl,
+                    }
+                  : a
+              )
+            );
+          }
+        } catch (err) {
+          appendLog("WARN", "Axis/Auth", `静默续期失败，将尝试使用现有令牌: ${String(err)}`);
+        }
+      }
+
+      return invokeNativeLaunch({
+        instance_id: target.id,
+        mc_version: target.mcVersion,
+        loader: target.loader,
+        loader_version: target.loaderVersion !== "-" ? target.loaderVersion : undefined,
+        java_path: matchedJava,
+        memory_mb: target.memoryMb,
+        username: launchName,
+        uuid: launchUuid,
+        access_token: launchToken,
+        auth_type: activeAccount?.type ?? "offline",
+        authlib_server: activeAccount?.serverUrl || activeAccount?.serverName,
+        external_dir_path: target.externalDirPath,
+        mirror,
+      });
+    })()
       .then((pid) => {
         setLaunchState({ status: "running", stageText: "运行中", progress: 100 });
-        appendLog("INFO", "Lumina/Rust", `Java 进程已拉起 (PID=${pid ?? "?"})`);
+        appendLog("INFO", "Axis/Rust", `Java 进程已拉起 (PID=${pid ?? "?"})`);
         notify(`「${target.name}」已启动`);
       })
       .catch((err) => {
         setLaunchState({ status: "idle", stageText: "", progress: 0 });
-        appendLog("ERROR", "Lumina/Rust", String(err));
+        appendLog("ERROR", "Axis/Rust", String(err));
         notify(`启动失败：${String(err)}`);
       });
   };
@@ -886,6 +1054,7 @@ export default function App() {
             <SkinStudioView
               accounts={accounts}
               activeAccountId={activeAccountId}
+              mirror={mirror}
               onSelectAccount={(id) => {
                 setActiveAccountId(id);
                 notify("已切换当前游戏账号");
@@ -894,6 +1063,50 @@ export default function App() {
                 setAccounts((prev) =>
                   prev.map((a) => (a.id === accountId ? { ...a, ...patch } : a))
                 );
+              }}
+              onAddOrUpdateAccount={(acc) => {
+                setAccounts((prev) => {
+                  const exists = prev.some((a) => a.id === acc.id);
+                  return exists
+                    ? prev.map((a) => (a.id === acc.id ? { ...a, ...acc } : a))
+                    : [acc, ...prev];
+                });
+                setActiveAccountId(acc.id);
+              }}
+              onDeleteAccount={(accountId) => {
+                setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+                if (activeAccountId === accountId) setActiveAccountId("");
+                notify("已移除账号");
+              }}
+              onRefreshMsAccount={async (accountId) => {
+                const target = accounts.find((a) => a.id === accountId);
+                if (!target?.refreshToken) {
+                  notify("该账号未保存刷新令牌，请重新登录");
+                  return;
+                }
+                try {
+                  const refreshed = await invokeRefreshMsAccount(target.refreshToken);
+                  if (refreshed) {
+                    setAccounts((prev) =>
+                      prev.map((a) =>
+                        a.id === accountId
+                          ? {
+                              ...a,
+                              username: refreshed.username,
+                              uuid: refreshed.uuid,
+                              accessToken: refreshed.access_token,
+                              refreshToken: refreshed.refresh_token ?? a.refreshToken,
+                              expiresAtMs: refreshed.expires_at_ms ?? undefined,
+                              skinDataUrl: refreshed.skin_url ?? a.skinDataUrl,
+                            }
+                          : a
+                      )
+                    );
+                    notify(`已静默续期微软正版令牌：${refreshed.username}`);
+                  }
+                } catch (err) {
+                  notify(String(err));
+                }
               }}
               onAddOfflineAccount={(username) => {
                 const acc: AccountItem = {
@@ -943,13 +1156,36 @@ export default function App() {
           {activeTab === "settings" && (
             <SettingsView
               javas={javas}
+              installingJavaId={installingJavaId}
+              configDir={configDir}
               onRescanJavas={async () => {
                 const list = await scanLocalJavaRuntimes();
                 setJavas(list);
                 notify(`扫描完成，共识别 ${list.filter((j) => j.installed).length} 个本机 Java`);
               }}
-              onInstallJava={() => {
-                notify("请安装 Adoptium Temurin 或点击上方「重新扫描」识别本机 Java");
+              onInstallJava={async (javaId) => {
+                if (!isTauriRuntime()) {
+                  notify("请在原生桌面窗口中执行 Java 自动下载安装");
+                  return;
+                }
+                const major = Number(javaId.replace("java-", ""));
+                if (![8, 17, 21].includes(major)) return;
+                setInstallingJavaId(javaId);
+                setDownloadDrawerOpen(true);
+                notify(`正在从 Adoptium 拉取并解压 Java ${major}...`);
+                try {
+                  const installed = await invokeInstallJavaRuntime(major, mirror);
+                  const list = await scanLocalJavaRuntimes();
+                  setJavas(list);
+                  if (installed) {
+                    notify(`Java ${major} 已安装至 ${installed.path}`);
+                  }
+                } catch (err) {
+                  appendLog("ERROR", "JavaInstaller", String(err));
+                  notify(`Java ${major} 安装失败：${String(err)}`);
+                } finally {
+                  setInstallingJavaId(null);
+                }
               }}
               mirror={mirror}
               onChangeMirror={(m) => {

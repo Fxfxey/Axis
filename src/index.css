@@ -1,40 +1,123 @@
 @import "tailwindcss";
 
+/* ==================== Bundled Fonts: HarmonyOS Sans & Noto Sans ==================== */
+/* HarmonyOS Sans — Copyright (c) Huawei Device Co., Ltd. All rights reserved. */
+/* Noto Sans — Copyright (c) Google LLC. Licensed under SIL Open Font License 1.1. */
+
+@font-face {
+  font-family: "HarmonyOS Sans";
+  src: url("/fonts/HarmonyOS_Sans_Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans";
+  src: url("/fonts/HarmonyOS_Sans_Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans";
+  src: url("/fonts/HarmonyOS_Sans_Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans";
+  src: url("/fonts/HarmonyOS_Sans_Black.woff2") format("woff2");
+  font-weight: 800 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Bold.woff2") format("woff2");
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("/fonts/NotoSansJP_Regular.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("/fonts/NotoSansJP_Bold.woff2") format("woff2");
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==================== Endfield-Flavoured Industrial Design Tokens ==================== */
 :root {
   color-scheme: dark;
-  --bg-canvas: #090a0c;
-  --bg-panel: #101216;
-  --bg-panel-alt: #15181e;
-  --bg-hover: #1b1f27;
-  --border-hairline: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.22);
-  --text-primary: #f2f4f7;
-  --text-secondary: #9aa3b2;
-  --text-muted: #5f6878;
+  --bg-canvas: #141518;
+  --bg-panel: #1c1e22;
+  --bg-panel-alt: #23262c;
+  --bg-hover: #2a2e36;
+  --border-hairline: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --text-primary: #ededed;
+  --text-secondary: #a3a8b3;
+  --text-muted: #6e7582;
   --signal: #d9ff00;
-  --signal-ink: #090a0c;
-  --signal-soft: rgba(217, 255, 0, 0.11);
-  --dot-grid: rgba(255, 255, 255, 0.055);
+  --signal-ink: #161616;
+  --signal-soft: rgba(217, 255, 0, 0.14);
+  --trace: #d9ff00;
+  --danger: #ff8a7a;
+  --dot-grid: rgba(255, 255, 255, 0.05);
   --scrollbar-thumb: rgba(148, 163, 184, 0.35);
   --scrollbar-track: transparent;
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-mech: cubic-bezier(0.7, 0, 0.2, 1);
 }
 
 :root.light {
   color-scheme: light;
-  --bg-canvas: #eaedf0;
-  --bg-panel: #f5f7f9;
-  --bg-panel-alt: #e3e7ec;
-  --bg-hover: #dbe0e6;
-  --border-hairline: rgba(13, 16, 21, 0.12);
-  --border-strong: rgba(13, 16, 21, 0.28);
-  --text-primary: #0d1015;
-  --text-secondary: #434d5b;
-  --text-muted: #6c7788;
-  --signal: #c2e500;
-  --signal-ink: #0d1015;
-  --signal-soft: rgba(194, 229, 0, 0.26);
-  --dot-grid: rgba(13, 16, 21, 0.085);
-  --scrollbar-thumb: rgba(71, 85, 105, 0.42);
+  --bg-canvas: #f4f4f2;
+  --bg-panel: #ffffff;
+  --bg-panel-alt: #efefe9;
+  --bg-hover: #e6e6e0;
+  --border-hairline: #e2e2dc;
+  --border-strong: rgba(22, 22, 22, 0.22);
+  --text-primary: #161616;
+  --text-secondary: #5c5c5c;
+  --text-muted: #757570;
+  --signal: #fffa00;
+  --signal-ink: #161616;
+  --signal-soft: rgba(255, 250, 0, 0.42);
+  --trace: #161616;
+  --danger: #b3261e;
+  --dot-grid: rgba(22, 22, 22, 0.065);
+  --scrollbar-thumb: rgba(22, 22, 22, 0.28);
   --scrollbar-track: transparent;
 }
 
@@ -44,13 +127,15 @@ body,
   height: 100%;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "HarmonyOS Sans", "HarmonyOS Sans SC", "Noto Sans SC", "Noto Sans", "Noto Sans JP", "Segoe UI", sans-serif;
   accent-color: var(--signal);
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-mono-tech {
-  font-family: "JetBrains Mono", "Cascadia Mono", "Fira Code", Consolas, monospace;
+  font-family: "HarmonyOS Sans", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
 }
 
 .dot-matrix {
@@ -86,8 +171,41 @@ body,
     -45deg,
     transparent,
     transparent 6px,
-    rgba(0, 0, 0, 0.14) 6px,
-    rgba(0, 0, 0, 0.14) 12px
+    rgba(0, 0, 0, 0.16) 6px,
+    rgba(0, 0, 0, 0.16) 12px
+  );
+}
+
+/* Endfield UI Signature: 3px magenta / yellow / mint tricolor strip (top bar & detail header only) */
+.ef-tricolor-strip {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    #ff00f0 0%,
+    #ff00f0 33.333%,
+    #fffa00 33.333%,
+    #fffa00 66.666%,
+    #00ffa2 66.666%,
+    #00ffa2 100%
+  );
+}
+
+/* Command bar follows active Light / Dark theme cleanly */
+.ef-cmd-bar {
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  border-color: var(--border-hairline);
+}
+
+/* Endfield UI: 45-degree industrial ink hatch for empty / disabled / processing states */
+.ef-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 7px,
+    color-mix(in srgb, var(--text-primary) 9%, transparent) 7px,
+    color-mix(in srgb, var(--text-primary) 9%, transparent) 8px
   );
 }
 
@@ -113,10 +231,29 @@ body,
 }
 
 .glass-industrial {
-  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg-panel);
   border: 1px solid var(--border-strong);
+}
+
+@keyframes progressStripeMove {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 24px 0;
+  }
+}
+
+.progress-stripe-active {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--signal),
+    var(--signal) 8px,
+    color-mix(in srgb, var(--signal) 70%, #000) 8px,
+    color-mix(in srgb, var(--signal) 70%, #000) 16px
+  );
+  background-size: 24px 24px;
+  animation: progressStripeMove 0.7s linear infinite;
 }
 
 @keyframes floatRig {
@@ -135,4 +272,14 @@ body,
 .skin-rig {
   transform-style: preserve-3d;
   animation: floatRig 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

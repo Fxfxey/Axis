@@ -1,8 +1,10 @@
+import { memo } from "react";
 import {
   CheckCircle2,
   ChevronUp,
   Cpu,
   Download,
+  Loader2,
   Play,
   Square,
   Wifi,
@@ -28,7 +30,7 @@ interface CommandDockProps {
   onOpenInstanceDetail: () => void;
 }
 
-export function CommandDock({
+export const CommandDock = memo(function CommandDock({
   selectedInstance,
   instanceIndex,
   mirror,
@@ -41,23 +43,31 @@ export function CommandDock({
   onOpenInstanceDetail,
 }: CommandDockProps) {
   const activeTasks = downloads.filter((t) => t.status !== "completed");
+  const completedTasks = downloads.filter((t) => t.status === "completed");
+  const sortedTasks = [...activeTasks, ...completedTasks];
   const primaryTask = activeTasks[0];
 
   return (
     <>
       {/* Upward Expandable Industrial Download Telemetry Drawer */}
       {drawerOpen && (
-        <div className="fixed bottom-16 right-4 z-40 w-[400px] max-w-[calc(100vw-2rem)] glass-industrial shadow-2xl">
+        <div className="fixed bottom-16 right-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] bg-[var(--bg-panel)] border border-[var(--border-strong)] shadow-xl">
           <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between bg-[var(--bg-panel-alt)]">
             <div className="flex items-center gap-2 text-xs font-semibold">
-              <span className="w-2 h-2 bg-[var(--signal)]" />
+              {activeTasks.length > 0 ? (
+                <Loader2 className="w-3.5 h-3.5 text-[var(--signal)] animate-spin" />
+              ) : (
+                <span className="w-2 h-2 bg-emerald-400" />
+              )}
               <span>传输队列</span>
               <span className="font-mono-tech text-[10px] text-[var(--text-muted)]">
-                // {downloads.length} TASKS
+                {activeTasks.length > 0
+                  ? `// 下载中 ${activeTasks.length} 项`
+                  : `// ${downloads.length} TASKS`}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              {downloads.some((t) => t.status === "completed") && (
+              {completedTasks.length > 0 && (
                 <button
                   onClick={onClearCompleted}
                   className="text-[11px] font-mono-tech text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -74,50 +84,76 @@ export function CommandDock({
             </div>
           </div>
 
-          <div className="max-h-72 overflow-y-auto lumina-scroll divide-y divide-[var(--border-hairline)]">
-            {downloads.length === 0 ? (
+          <div className="max-h-80 overflow-y-auto lumina-scroll divide-y divide-[var(--border-hairline)]">
+            {sortedTasks.length === 0 ? (
               <div className="py-10 text-center text-xs font-mono-tech text-[var(--text-muted)]">
                 QUEUE EMPTY // 暂无下载任务
               </div>
             ) : (
-              downloads.map((task) => (
-                <div key={task.id} className="p-3.5 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{task.title}</div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {task.subtitle}
-                      </div>
-                    </div>
-                    {task.status === "completed" ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <span className="font-mono-tech text-xs font-bold text-[var(--text-primary)] shrink-0">
-                        {task.progress}%
-                      </span>
+              sortedTasks.map((task) => {
+                const isDone = task.status === "completed";
+                return (
+                  <div
+                    key={task.id}
+                    className={cn(
+                      "p-3.5 space-y-2",
+                      !isDone && "bg-[var(--signal-soft)]/35"
                     )}
-                  </div>
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex items-start gap-2">
+                        {isDone ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <Loader2 className="w-4 h-4 text-[var(--signal)] animate-spin shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{task.title}</div>
+                          <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                            {task.subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          "font-mono-tech text-xs font-bold shrink-0",
+                          isDone ? "text-emerald-400" : "text-[var(--signal)]"
+                        )}
+                      >
+                        {isDone ? "完成" : `${task.progress}%`}
+                      </span>
+                    </div>
 
-                  <div className="h-1.5 w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--signal)] transition-all duration-300"
-                      style={{ width: `${task.progress}%` }}
-                    />
-                  </div>
+                    <div className="h-2 w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full transition-[width] duration-150",
+                          isDone ? "bg-emerald-500" : "progress-stripe-active"
+                        )}
+                        style={{ width: `${Math.max(isDone ? 100 : 2, task.progress)}%` }}
+                      />
+                    </div>
 
-                  <div className="flex items-center justify-between text-[10px] font-mono-tech text-[var(--text-muted)]">
-                    <span>NODE: {task.mirror}</span>
-                    <span>{task.status === "completed" ? "SHA1 OK" : task.speed}</span>
+                    <div className="flex items-center justify-between text-[10px] font-mono-tech text-[var(--text-muted)]">
+                      <span>NODE: {task.mirror}</span>
+                      <span>
+                        {isDone
+                          ? "SHA1 OK"
+                          : task.speed && task.speed !== "0.0 MB/s"
+                          ? `下载中 · ${task.speed}`
+                          : "正在处理..."}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
       )}
 
-      {/* Persistent Bottom Tactical Command Bar */}
-      <footer className="h-15 shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-panel)] flex items-stretch justify-between select-none z-30">
+      {/* Persistent Bottom Tactical Command Bar (Follows Light / Dark Theme) */}
+      <footer className="h-15 shrink-0 border-t border-[var(--border-hairline)] ef-cmd-bar flex items-stretch justify-between select-none z-30">
         {/* Left: Locked Active Instance Readout */}
         <button
           onClick={onOpenInstanceDetail}
@@ -125,7 +161,7 @@ export function CommandDock({
           className="flex items-center gap-3 px-4 border-r border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] disabled:opacity-60 disabled:cursor-default transition-colors cursor-pointer min-w-0 max-w-[340px]"
           title={selectedInstance ? "点击进入当前实例详情" : "请先新建或导入实例"}
         >
-          <div className="px-1.5 py-1 bg-[var(--bg-canvas)] border border-[var(--border-strong)] font-mono-tech text-[10px] font-bold shrink-0">
+          <div className="px-1.5 py-1 bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] font-mono-tech text-[10px] font-bold shrink-0">
             {selectedInstance ? `U-0${instanceIndex + 1}` : "--"}
           </div>
           <div className="min-w-0 text-left">
@@ -134,7 +170,7 @@ export function CommandDock({
             </div>
             <div className="text-[10px] font-mono-tech text-[var(--text-muted)] truncate">
               {selectedInstance
-                ? `MC ${selectedInstance.mcVersion} · ${selectedInstance.loader.toUpperCase()} · ${selectedInstance.modCount} MODS`
+                ? `MC ${selectedInstance.mcVersion} │ ${selectedInstance.loader.toUpperCase()} │ ${selectedInstance.modCount} MODS`
                 : "前往「02 实例库」新建或导入 .minecraft"}
             </div>
           </div>
@@ -150,7 +186,7 @@ export function CommandDock({
               </span>
             )}
             <span className="flex items-center gap-1.5">
-              <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+              <Wifi className="w-3.5 h-3.5 text-emerald-500" />
               MIRROR: {mirror}
             </span>
           </div>
@@ -159,28 +195,34 @@ export function CommandDock({
           <button
             onClick={onToggleDrawer}
             className={cn(
-              "ml-auto h-9 px-3 border flex items-center gap-2.5 text-xs transition-colors cursor-pointer min-w-[180px] max-w-[280px]",
-              drawerOpen
-                ? "border-[var(--signal)] bg-[var(--signal-soft)]"
-                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+              "ml-auto h-9 px-3 border flex items-center gap-2.5 text-xs transition-colors cursor-pointer min-w-[200px] max-w-[300px]",
+              primaryTask
+                ? "border-[var(--trace)] bg-[var(--signal-soft)] text-[var(--text-primary)]"
+                : drawerOpen
+                ? "border-[var(--trace)] bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
             )}
           >
-            <Download
-              className={cn(
-                "w-3.5 h-3.5 shrink-0",
-                primaryTask ? "text-[var(--text-primary)] animate-bounce" : "text-[var(--text-muted)]"
-              )}
-            />
+            {primaryTask ? (
+              <Loader2 className="w-3.5 h-3.5 shrink-0 text-[var(--trace)] animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" />
+            )}
             <div className="min-w-0 flex-1 text-left">
               {primaryTask ? (
                 <>
-                  <div className="text-[10px] font-mono-tech truncate">
-                    {primaryTask.progress}% · {primaryTask.speed}
+                  <div className="text-[10px] font-mono-tech truncate flex items-center justify-between gap-2">
+                    <span className="truncate font-bold text-[var(--text-primary)]">
+                      {primaryTask.title}
+                    </span>
+                    <span className="shrink-0 text-[var(--trace)] font-bold">
+                      {primaryTask.progress}%
+                    </span>
                   </div>
-                  <div className="h-1 w-full bg-[var(--bg-panel-alt)] mt-1 overflow-hidden">
+                  <div className="h-1.5 w-full bg-[var(--bg-panel-alt)] mt-1 overflow-hidden">
                     <div
-                      className="h-full bg-[var(--signal)] transition-all duration-300"
-                      style={{ width: `${primaryTask.progress}%` }}
+                      className="h-full progress-stripe-active transition-[width] duration-150"
+                      style={{ width: `${Math.max(4, primaryTask.progress)}%` }}
                     />
                   </div>
                 </>
@@ -244,7 +286,7 @@ export function CommandDock({
       </footer>
     </>
   );
-}
+});
 
 export function ToastBanner({
   message,

@@ -64,6 +64,8 @@ pub struct LaunchRequest {
 pub struct DownloadProgressEvent {
     pub task_id: String,
     pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
     pub progress: u8,
     pub speed_mbps: f64,
     pub status: String,

@@ -12,10 +12,10 @@
   - [ ] 游戏原版贴图合规化：将 `public/mc-assets/` 移出 Git 仓库，改为运行时由 Rust 从本机已下载的 Minecraft JAR 动态提取缓存
 
 ## v0.4 — 账号认证完全闭环 + Java 自动下载 + 配置落盘
-- [ ] 微软 OAuth2 设备码自动轮询、`XBL → XSTS → Minecraft Token` 换取与静默续期
-- [ ] 外置登录（Authlib-Injector / LittleSkin）自动下载与 Yggdrasil 登录
-- [ ] Java 8 / 17 / 21 一键从 Adoptium / BMCLAPI 自动下载解压至 `.lumina/runtimes/`
-- [ ] 配置由 `localStorage` 迁移至 `.lumina/config/*.json` 真实本地文件
+- [x] 微软 OAuth2 设备码自动轮询、`XBL → XSTS → Minecraft Token` 换取与静默续期
+- [x] 外置登录（Authlib-Injector / LittleSkin）自动下载与 Yggdrasil 登录
+- [x] Java 8 / 17 / 21 一键从 Adoptium / BMCLAPI 自动下载解压至 `.lumina/runtimes/`
+- [x] 配置由 `localStorage` 迁移至 `.lumina/config/*.json` 真实本地文件
 
 ## v0.5 — 整合包生态 + 联机 + 跨平台 CI 分发
 - [ ] Modrinth `.mrpack` 整合包拖拽/一键安装与前置依赖递归补全

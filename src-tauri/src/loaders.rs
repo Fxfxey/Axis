@@ -1,4 +1,4 @@
-use crate::downloader::download_verified_file;
+use crate::downloader::{download_verified_file, download_verified_file_quiet};
 use crate::install::{has_missing_version_files, install_minecraft_version};
 use crate::java::scan_local_javas;
 use crate::launcher::get_lumina_root;
@@ -12,7 +12,9 @@ use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::fs;
 use tokio::process::Command;
@@ -245,6 +247,11 @@ fn emit_progress(app: &AppHandle, task_id: &str, title: &str, progress: u8, stat
         DownloadProgressEvent {
             task_id: task_id.to_string(),
             title: title.to_string(),
+            subtitle: Some(if status == "completed" {
+                "安装完成".to_string()
+            } else {
+                title.to_string()
+            }),
             progress,
             speed_mbps: 0.0,
             status: status.to_string(),
@@ -259,7 +266,6 @@ async fn download_library_list(
     libs: Vec<(String, PathBuf, Option<String>)>,
     mirror: &str,
 ) -> Result<(), String> {
-    // Deduplicate by destination path
     let mut seen = std::collections::HashSet::new();
     let unique: Vec<(String, PathBuf, Option<String>)> = libs
         .into_iter()
@@ -271,28 +277,70 @@ async fn download_library_list(
         return Ok(());
     }
 
+    let done_counter = Arc::new(AtomicUsize::new(0));
+    let bytes_counter = Arc::new(AtomicU64::new(0));
+    let last_emit = Arc::new(StdMutex::new(Instant::now()));
+    let start = Instant::now();
     let app_ref = app.clone();
     let mirror_owned = mirror.to_string();
     let tid = task_id.to_string();
     let prefix = label_prefix.to_string();
 
-    let results: Vec<Result<(), String>> = stream::iter(unique.into_iter().enumerate())
-        .map(|(idx, (url, dest, sha1))| {
+    let _ = app.emit(
+        "download-progress",
+        DownloadProgressEvent {
+            task_id: tid.clone(),
+            title: prefix.clone(),
+            subtitle: Some(format!("正在下载依赖库 (0/{total})")),
+            progress: 15,
+            speed_mbps: 0.0,
+            status: "downloading".to_string(),
+        },
+    );
+
+    let results: Vec<Result<(), String>> = stream::iter(unique)
+        .map(|(url, dest, sha1)| {
             let app_c = app_ref.clone();
             let mir_c = mirror_owned.clone();
             let tid_c = tid.clone();
             let pref_c = prefix.clone();
+            let done_c = done_counter.clone();
+            let bytes_c = bytes_counter.clone();
+            let emit_c = last_emit.clone();
             async move {
-                download_verified_file(
-                    &app_c,
-                    &tid_c,
-                    &format!("{pref_c} ({}/{total})", idx + 1),
-                    &url,
-                    &dest,
-                    sha1.as_deref(),
-                    &mir_c,
-                )
-                .await
+                let dl_bytes =
+                    download_verified_file_quiet(&url, &dest, sha1.as_deref(), &mir_c).await?;
+                bytes_c.fetch_add(dl_bytes, Ordering::Relaxed);
+                let done = done_c.fetch_add(1, Ordering::Relaxed) + 1;
+                let should_emit = if done == total {
+                    true
+                } else if let Ok(mut guard) = emit_c.lock() {
+                    if guard.elapsed() >= Duration::from_millis(120) {
+                        *guard = Instant::now();
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if should_emit {
+                    let elapsed = start.elapsed().as_secs_f64().max(0.05);
+                    let speed = (bytes_c.load(Ordering::Relaxed) as f64 / 1_048_576.0) / elapsed;
+                    let pct = (15.0 + (done as f64 / total as f64) * 80.0).min(95.0) as u8;
+                    let _ = app_c.emit(
+                        "download-progress",
+                        DownloadProgressEvent {
+                            task_id: tid_c,
+                            title: pref_c,
+                            subtitle: Some(format!("正在下载依赖库 ({done}/{total})")),
+                            progress: pct,
+                            speed_mbps: speed,
+                            status: "downloading".to_string(),
+                        },
+                    );
+                }
+                Ok(())
             }
         })
         .buffer_unordered(12)

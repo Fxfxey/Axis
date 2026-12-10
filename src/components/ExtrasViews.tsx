@@ -680,6 +680,8 @@ export function ConsoleView({
 /* ==================== 5. Global System Settings ==================== */
 export function SettingsView({
   javas,
+  installingJavaId,
+  configDir,
   onInstallJava,
   onRescanJavas,
   mirror,
@@ -687,6 +689,8 @@ export function SettingsView({
   onNotify,
 }: {
   javas: JavaRuntime[];
+  installingJavaId?: string | null;
+  configDir?: string | null;
   onInstallJava: (id: string) => void;
   onRescanJavas: () => void;
   mirror: string;
@@ -812,15 +816,56 @@ export function SettingsView({
                 </span>
               ) : (
                 <button
+                  disabled={Boolean(installingJavaId)}
                   onClick={() => onInstallJava(j.id)}
-                  className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  自动安装
+                  {installingJavaId === j.id ? "下载解压中..." : "自动安装"}
                 </button>
               )}
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Local Disk Config Storage */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold">本地配置落盘</h2>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">
+            {configDir
+              ? `已持久化至 ${configDir}（settings.json / instances.json / accounts.json）`
+              : "浏览器预览模式使用 localStorage；原生桌面端自动落盘至 .lumina/config/*.json"}
+          </p>
+        </div>
+        <button
+          onClick={async () => {
+            const target = configDir || ".lumina/config";
+            const ok = await invokeOpenLocalFolder(target);
+            if (!ok) onNotify(`配置目录：${target}`);
+          }}
+          className="h-8.5 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-medium cursor-pointer shrink-0"
+        >
+          打开配置目录
+        </button>
+      </section>
+
+      {/* Font & Open-Source License Attributions */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-2">
+        <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
+          TYPOGRAPHY &amp; LICENSES // 字体与开源声明
+        </div>
+        <h2 className="text-sm font-bold">内嵌字体版权标注</h2>
+        <div className="text-xs text-[var(--text-secondary)] space-y-1 leading-relaxed">
+          <p>
+            <span className="font-bold text-[var(--text-primary)]">HarmonyOS Sans（华为鸿蒙黑体）</span>
+            ：Copyright © Huawei Device Co., Ltd. All rights reserved. 依据《HarmonyOS Sans 字体使用许可协议》嵌入，不得单独售卖字体文件。
+          </p>
+          <p>
+            <span className="font-bold text-[var(--text-primary)]">Noto Sans（思源黑体 / Google Noto Fonts）</span>
+            ：Copyright © Google LLC，依据 SIL Open Font License 1.1 (OFL-1.1) 许可使用。
+          </p>
         </div>
       </section>
     </div>

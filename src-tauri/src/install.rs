@@ -1,4 +1,4 @@
-use crate::downloader::download_verified_file;
+use crate::downloader::{download_verified_file, download_verified_file_quiet, DOWNLOAD_CLIENT};
 use crate::launcher::get_lumina_root;
 use crate::mirrors::{fetch_version_manifest, rewrite_url};
 use crate::models::DownloadProgressEvent;
@@ -6,9 +6,9 @@ use futures_util::stream::{self, StreamExt};
 use reqwest::Client;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::fs;
 use tokio::sync::Mutex;
@@ -244,33 +244,95 @@ pub async fn install_minecraft_version(
     }
 
     let total_libs = lib_tasks.len();
-    let app_ref = app.clone();
-    let mirror_owned = mirror.to_string();
+    if total_libs > 0 {
+        let lib_task_id = format!("libs-{mc_version}");
+        let lib_title = format!("Minecraft {mc_version} 依赖库");
+        let _ = app.emit(
+            "download-progress",
+            DownloadProgressEvent {
+                task_id: lib_task_id.clone(),
+                title: lib_title.clone(),
+                subtitle: Some(format!("正在校验/下载依赖库 (0/{total_libs})")),
+                progress: 1,
+                speed_mbps: 0.0,
+                status: "downloading".to_string(),
+            },
+        );
 
-    let lib_results: Vec<Result<(), String>> = stream::iter(lib_tasks.into_iter().enumerate())
-        .map(|(idx, (url, dest, sha1))| {
-            let app_c = app_ref.clone();
-            let mir_c = mirror_owned.clone();
-            async move {
-                download_verified_file(
-                    &app_c,
-                    &format!("libs-{mc_version}"),
-                    &format!("校验/补全依赖库 ({}/{total_libs})", idx + 1),
-                    &url,
-                    &dest,
-                    sha1.as_deref(),
-                    &mir_c,
-                )
-                .await
-            }
-        })
-        .buffer_unordered(12)
-        .collect()
-        .await;
+        let done_libs = Arc::new(AtomicUsize::new(0));
+        let bytes_libs = Arc::new(AtomicU64::new(0));
+        let start_libs = Instant::now();
+        let last_emit = Arc::new(StdMutex::new(Instant::now()));
+        let app_ref = app.clone();
+        let mirror_owned = mirror.to_string();
 
-    let failed_libs = lib_results.into_iter().filter(|r| r.is_err()).count();
-    if failed_libs > 0 {
-        return Err(format!("有 {failed_libs} 个依赖库下载失败，请检查网络后重试"));
+        let lib_results: Vec<Result<(), String>> = stream::iter(lib_tasks)
+            .map(|(url, dest, sha1)| {
+                let app_c = app_ref.clone();
+                let mir_c = mirror_owned.clone();
+                let done_c = done_libs.clone();
+                let bytes_c = bytes_libs.clone();
+                let emit_c = last_emit.clone();
+                let tid = lib_task_id.clone();
+                let title_c = lib_title.clone();
+                async move {
+                    let dl_bytes =
+                        download_verified_file_quiet(&url, &dest, sha1.as_deref(), &mir_c).await?;
+                    bytes_c.fetch_add(dl_bytes, Ordering::Relaxed);
+                    let done = done_c.fetch_add(1, Ordering::Relaxed) + 1;
+
+                    let should_emit = if done == total_libs {
+                        true
+                    } else if let Ok(mut guard) = emit_c.lock() {
+                        if guard.elapsed() >= Duration::from_millis(120) {
+                            *guard = Instant::now();
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+
+                    if should_emit {
+                        let elapsed = start_libs.elapsed().as_secs_f64().max(0.05);
+                        let speed = (bytes_c.load(Ordering::Relaxed) as f64 / 1_048_576.0) / elapsed;
+                        let pct = if done >= total_libs {
+                            100
+                        } else {
+                            ((done as f64 / total_libs as f64) * 99.0).clamp(1.0, 99.0) as u8
+                        };
+                        let _ = app_c.emit(
+                            "download-progress",
+                            DownloadProgressEvent {
+                                task_id: tid,
+                                title: title_c,
+                                subtitle: Some(if done >= total_libs {
+                                    format!("全部 {total_libs} 个依赖库校验完成")
+                                } else {
+                                    format!("正在补全依赖库 ({done}/{total_libs})")
+                                }),
+                                progress: pct,
+                                speed_mbps: speed,
+                                status: if done >= total_libs {
+                                    "completed".to_string()
+                                } else {
+                                    "downloading".to_string()
+                                },
+                            },
+                        );
+                    }
+                    Ok(())
+                }
+            })
+            .buffer_unordered(12)
+            .collect()
+            .await;
+
+        let failed_libs = lib_results.into_iter().filter(|r| r.is_err()).count();
+        if failed_libs > 0 {
+            return Err(format!("有 {failed_libs} 个依赖库下载失败，请检查网络后重试"));
+        }
     }
 
     // 4. Download Asset Index JSON + ALL missing Asset Objects with retry
@@ -327,10 +389,24 @@ pub async fn install_minecraft_version(
                     if total_assets > 0 {
                         let done_counter = Arc::new(AtomicUsize::new(0));
                         let fail_counter = Arc::new(AtomicUsize::new(0));
+                        let last_asset_emit = Arc::new(StdMutex::new(Instant::now()));
                         let app_a = app.clone();
                         let mir_a = mirror.to_string();
-                        let client_a = client.clone();
+                        let client_a = DOWNLOAD_CLIENT.clone();
                         let task_id = format!("assets-{mc_version}");
+                        let asset_title = format!("Minecraft {mc_version} 游戏资产");
+
+                        let _ = app.emit(
+                            "download-progress",
+                            DownloadProgressEvent {
+                                task_id: task_id.clone(),
+                                title: asset_title.clone(),
+                                subtitle: Some(format!("正在下载资产对象 (0/{total_assets})")),
+                                progress: 1,
+                                speed_mbps: 0.0,
+                                status: "downloading".to_string(),
+                            },
+                        );
 
                         stream::iter(missing_assets)
                             .map(|(url, dest)| {
@@ -338,23 +414,46 @@ pub async fn install_minecraft_version(
                                 let mir = mir_a.clone();
                                 let done_c = done_counter.clone();
                                 let fail_c = fail_counter.clone();
+                                let emit_c = last_asset_emit.clone();
                                 let app_emit = app_a.clone();
                                 let tid = task_id.clone();
+                                let title_c = asset_title.clone();
                                 async move {
                                     let ok = download_asset_with_retry(&c, &url, &dest, &mir).await;
                                     if !ok {
                                         fail_c.fetch_add(1, Ordering::Relaxed);
                                     }
                                     let done = done_c.fetch_add(1, Ordering::Relaxed) + 1;
-                                    if done % 20 == 0 || done == total_assets {
-                                        let pct = ((done as f64 / total_assets as f64) * 100.0).min(100.0) as u8;
+                                    let should_emit = if done == total_assets {
+                                        true
+                                    } else if let Ok(mut guard) = emit_c.lock() {
+                                        if guard.elapsed() >= Duration::from_millis(120) {
+                                            *guard = Instant::now();
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    } else {
+                                        false
+                                    };
+                                    if should_emit {
+                                        let pct = if done >= total_assets {
+                                            100
+                                        } else {
+                                            ((done as f64 / total_assets as f64) * 99.0).clamp(1.0, 99.0) as u8
+                                        };
                                         let _ = app_emit.emit(
                                             "download-progress",
                                             DownloadProgressEvent {
                                                 task_id: tid,
-                                                title: format!("Minecraft {mc_version} 资产资源 ({done}/{total_assets})"),
+                                                title: title_c,
+                                                subtitle: Some(if done >= total_assets {
+                                                    format!("全部 {total_assets} 个资产文件下载完成")
+                                                } else {
+                                                    format!("正在下载资产对象 ({done}/{total_assets})")
+                                                }),
                                                 progress: pct,
-                                                speed_mbps: 12.0,
+                                                speed_mbps: 0.0,
                                                 status: if done >= total_assets {
                                                     "completed".to_string()
                                                 } else {
@@ -365,7 +464,7 @@ pub async fn install_minecraft_version(
                                     }
                                 }
                             })
-                            .buffer_unordered(8)
+                            .buffer_unordered(12)
                             .collect::<Vec<()>>()
                             .await;
 

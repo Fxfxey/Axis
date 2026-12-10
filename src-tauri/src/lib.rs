@@ -1,4 +1,5 @@
 mod auth;
+mod config;
 mod downloader;
 mod fs_ops;
 mod install;
@@ -11,7 +12,7 @@ mod mods;
 mod saves;
 mod store;
 
-use auth::{DeviceCodeResponse, MinecraftAccountProfile};
+use auth::{DeviceCodeResponse, MinecraftAccountProfile, YggdrasilLoginResult};
 use fs_ops::ImportedVersionInfo;
 use loaders::LoaderInstallResult;
 use models::{JavaRuntimeInfo, LaunchRequest, MirrorLatency, VersionManifest};
@@ -83,6 +84,15 @@ fn scan_java_runtimes() -> Vec<JavaRuntimeInfo> {
 }
 
 #[tauri::command]
+async fn install_java_runtime(
+    app: tauri::AppHandle,
+    major: u32,
+    mirror: String,
+) -> Result<JavaRuntimeInfo, String> {
+    java::install_java_runtime(&app, major, &mirror).await
+}
+
+#[tauri::command]
 async fn launch_instance(app: tauri::AppHandle, req: LaunchRequest) -> Result<u32, String> {
     launcher::spawn_minecraft(app, req).await
 }
@@ -93,10 +103,62 @@ async fn start_ms_device_login(client_id: Option<String>) -> Result<DeviceCodeRe
 }
 
 #[tauri::command]
+async fn poll_ms_device_login(
+    client_id: Option<String>,
+    device_code: String,
+    interval_secs: u64,
+    expires_in_secs: u64,
+) -> Result<MinecraftAccountProfile, String> {
+    auth::poll_device_code_and_login(client_id, &device_code, interval_secs, expires_in_secs).await
+}
+
+#[tauri::command]
+async fn refresh_ms_account(
+    client_id: Option<String>,
+    refresh_token: String,
+) -> Result<MinecraftAccountProfile, String> {
+    auth::refresh_ms_account(client_id, &refresh_token).await
+}
+
+#[tauri::command]
 async fn complete_ms_token_exchange(
     ms_access_token: String,
 ) -> Result<MinecraftAccountProfile, String> {
     auth::exchange_ms_token_for_minecraft(&ms_access_token).await
+}
+
+#[tauri::command]
+async fn ensure_authlib_injector(
+    app: tauri::AppHandle,
+    mirror: String,
+) -> Result<String, String> {
+    auth::ensure_authlib_injector(&app, &mirror).await
+}
+
+#[tauri::command]
+async fn login_yggdrasil(
+    app: tauri::AppHandle,
+    api_root: String,
+    username: String,
+    password: String,
+    mirror: String,
+) -> Result<YggdrasilLoginResult, String> {
+    auth::login_yggdrasil(&app, &api_root, &username, &password, &mirror).await
+}
+
+#[tauri::command]
+fn get_config_dir() -> String {
+    config::get_config_dir().to_string_lossy().to_string()
+}
+
+#[tauri::command]
+fn load_config_file(name: String) -> Result<Option<String>, String> {
+    config::load_config_file(&name)
+}
+
+#[tauri::command]
+fn save_config_file(name: String, content: String) -> Result<(), String> {
+    config::save_config_file(&name, &content)
 }
 
 #[tauri::command]
@@ -238,6 +300,11 @@ fn open_local_folder(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    fs_ops::open_external_url(&url)
+}
+
+#[tauri::command]
 fn scan_dot_minecraft(path: String) -> Result<Vec<ImportedVersionInfo>, String> {
     fs_ops::scan_dot_minecraft(&path)
 }
@@ -262,10 +329,18 @@ pub fn run() {
             fetch_loader_versions,
             install_mod_loader,
             scan_java_runtimes,
+            install_java_runtime,
             launch_instance,
             stop_instance,
             start_ms_device_login,
+            poll_ms_device_login,
+            refresh_ms_account,
             complete_ms_token_exchange,
+            ensure_authlib_injector,
+            login_yggdrasil,
+            get_config_dir,
+            load_config_file,
+            save_config_file,
             download_mod_file,
             install_minecraft_version,
             scan_instance_mods,
@@ -278,6 +353,7 @@ pub fn run() {
             backup_instance_save,
             scan_local_screenshots,
             open_local_folder,
+            open_external_url,
             scan_dot_minecraft,
             delete_instance_folder
         ])

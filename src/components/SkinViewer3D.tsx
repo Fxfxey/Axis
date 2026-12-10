@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import * as skinview3d from "skinview3d";
+import * as THREE from "three";
 import {
   ArmorLoadout,
   ArmorRigHandle,
@@ -118,7 +119,7 @@ interface SkinViewer3DProps {
   className?: string;
 }
 
-export function SkinViewer3D({
+export const SkinViewer3D = memo(function SkinViewer3D({
   width,
   height,
   skinDataUrl,
@@ -154,19 +155,61 @@ export function SkinViewer3D({
       width,
       height,
     });
+    // Cap pixel ratio to 1.5x to cut GPU fill-rate overhead on HiDPI displays
+    viewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewer.zoom = zoom;
     viewer.autoRotate = autoRotate;
     viewer.autoRotateSpeed = 0.45;
-    viewer.playerObject.rotation.y = 0.22;
+    viewer.playerObject.rotation.y = 0.24;
     viewer.controls.enableZoom = false;
     viewer.controls.enablePan = false;
     viewer.controls.enableRotate = interactive;
+    // Lock vertical polar angle (horizontal-only yaw rotation like Axolotl, character stands grounded)
+    const groundedPolar = Math.PI / 2 - 0.08;
+    viewer.controls.minPolarAngle = groundedPolar;
+    viewer.controls.maxPolarAngle = groundedPolar;
+
+    // Grounded soft contact shadow disc beneath the character's feet
+    const shadowCanvas = document.createElement("canvas");
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext("2d");
+    if (sctx) {
+      const grad = sctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+      grad.addColorStop(0, "rgba(0, 0, 0, 0.42)");
+      grad.addColorStop(0.55, "rgba(0, 0, 0, 0.20)");
+      grad.addColorStop(1, "rgba(0, 0, 0, 0.0)");
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, 128, 128);
+    }
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    const shadowGeo = new THREE.CircleGeometry(11.5, 32);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.set(0, -16.15, 0);
+    shadowMesh.scale.set(1.15, 0.78, 1);
+    viewer.scene.add(shadowMesh);
+
+    const onVisibility = () => {
+      viewer.renderPaused = document.hidden;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     const rig = attachArmorRig(viewer);
     viewerRef.current = viewer;
     armorRigRef.current = rig;
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      viewer.scene.remove(shadowMesh);
+      shadowGeo.dispose();
+      shadowMat.dispose();
+      shadowTex.dispose();
       rig.dispose();
       viewer.dispose();
       viewerRef.current = null;
@@ -262,4 +305,4 @@ export function SkinViewer3D({
       style={{ width, height }}
     />
   );
-}
+});

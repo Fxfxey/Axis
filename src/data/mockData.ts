@@ -77,6 +77,11 @@ export interface AccountItem {
   uuid: string;
   type: AuthType;
   serverName?: string;
+  serverUrl?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  clientToken?: string;
+  expiresAtMs?: number;
   skinPrimary: string;
   skinSecondary: string;
   skinEyes: string;
@@ -84,6 +89,9 @@ export interface AccountItem {
   skinModel?: "default" | "slim";
   capeId?: string;
   capeName?: string;
+  accountSkinDataUrl?: string;
+  accountSkinModel?: "default" | "slim";
+  accountCapeId?: string;
 }
 
 export interface DiscoverResource {

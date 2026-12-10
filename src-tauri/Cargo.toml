@@ -1,6 +1,6 @@
 [package]
 name = "lumina-launcher"
-version = "0.3.0"
+version = "0.4.0"
 description = "Axis - Vanguard Industrial Minecraft Launcher"
 authors = ["Axis"]
 edition = "2021"
@@ -25,3 +25,4 @@ futures-util = "0.3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 toml = "0.8"
 chrono = "0.4"
+base64 = "0.22"

@@ -13,6 +13,40 @@ pub struct ImportedVersionInfo {
     pub path: String,
 }
 
+/// Open an external HTTP/HTTPS URL in the OS default web browser.
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("仅允许打开 HTTP/HTTPS 链接".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("打开系统浏览器失败: {e}"))?;
+    }
+
+    Ok(())
+}
+
 /// Open a local folder in the OS native file manager (with proper Windows backslashes!).
 pub fn open_local_folder(path_str: &str) -> Result<(), String> {
     let target = if path_str.starts_with(".lumina") {

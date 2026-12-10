@@ -510,6 +510,7 @@ export function savePersistedState<T>(key: string, value: T): void {
 export interface NativeDownloadEvent {
   task_id: string;
   title: string;
+  subtitle?: string | null;
   progress: number;
   speed_mbps: number;
   status: "downloading" | "completed" | string;
@@ -756,6 +757,15 @@ export async function invokeOpenLocalFolder(path: string): Promise<boolean> {
   return true;
 }
 
+export async function invokeOpenExternalUrl(url: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return true;
+  }
+  await tauriInvoke<void>("open_external_url", { url });
+  return true;
+}
+
 export async function invokeDeleteInstanceFolder(instanceId: string): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   await tauriInvoke<void>("delete_instance_folder", { instanceId });
@@ -803,9 +813,138 @@ export interface MsDeviceCodeInfo {
   message?: string;
 }
 
+export interface MinecraftAccountProfileRaw {
+  username: string;
+  uuid: string;
+  access_token: string;
+  refresh_token?: string | null;
+  expires_at_ms?: number | null;
+  skin_url?: string | null;
+  skin_model?: string | null;
+  cape_url?: string | null;
+}
+
+export interface YggdrasilProfileRaw {
+  id: string;
+  name: string;
+}
+
+export interface YggdrasilLoginResultRaw {
+  access_token: string;
+  client_token: string;
+  server_url: string;
+  server_name?: string;
+  selected_profile: YggdrasilProfileRaw;
+  available_profiles: YggdrasilProfileRaw[];
+  injector_path: string;
+  skin_url?: string | null;
+  skin_model?: string | null;
+  cape_url?: string | null;
+}
+
 export async function invokeStartMsDeviceLogin(): Promise<MsDeviceCodeInfo | null> {
   if (!isTauriRuntime()) return null;
   return tauriInvoke<MsDeviceCodeInfo>("start_ms_device_login", { clientId: null });
+}
+
+export async function invokePollMsDeviceLogin(params: {
+  deviceCode: string;
+  intervalSecs: number;
+  expiresInSecs: number;
+}): Promise<MinecraftAccountProfileRaw | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<MinecraftAccountProfileRaw>("poll_ms_device_login", {
+    clientId: null,
+    deviceCode: params.deviceCode,
+    intervalSecs: params.intervalSecs,
+    expiresInSecs: params.expiresInSecs,
+  });
+}
+
+export async function invokeRefreshMsAccount(
+  refreshToken: string
+): Promise<MinecraftAccountProfileRaw | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<MinecraftAccountProfileRaw>("refresh_ms_account", {
+    clientId: null,
+    refreshToken,
+  });
+}
+
+export async function invokeLoginYggdrasil(params: {
+  apiRoot: string;
+  username: string;
+  password: string;
+  mirror: string;
+}): Promise<YggdrasilLoginResultRaw | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<YggdrasilLoginResultRaw>("login_yggdrasil", {
+    apiRoot: params.apiRoot,
+    username: params.username,
+    password: params.password,
+    mirror: params.mirror,
+  });
+}
+
+export async function invokeInstallJavaRuntime(
+  major: number,
+  mirror: string
+): Promise<JavaRuntime | null> {
+  if (!isTauriRuntime()) return null;
+  const raw = await tauriInvoke<{
+    id: string;
+    version: string;
+    vendor: string;
+    path: string;
+    installed: boolean;
+    recommended_for: string;
+  }>("install_java_runtime", { major, mirror });
+  return {
+    id: raw.id,
+    version: raw.version,
+    vendor: raw.vendor,
+    path: raw.path,
+    installed: raw.installed,
+    recommendedFor: raw.recommended_for,
+  };
+}
+
+export async function invokeGetConfigDir(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await tauriInvoke<string>("get_config_dir");
+  } catch {
+    return null;
+  }
+}
+
+export async function invokeLoadConfigFile<T>(
+  name: "settings" | "instances" | "accounts"
+): Promise<T | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const raw = await tauriInvoke<string | null>("load_config_file", { name });
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function invokeSaveConfigFile<T>(
+  name: "settings" | "instances" | "accounts",
+  value: T
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try {
+    await tauriInvoke<void>("save_config_file", {
+      name,
+      content: JSON.stringify(value, null, 2),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function subscribeNativeEvents(handlers: {

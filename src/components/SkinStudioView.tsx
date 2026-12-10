@@ -3,14 +3,17 @@ import {
   Check,
   Download,
   Globe,
+  Loader2,
   MoveHorizontal,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Shield,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   UserPlus,
   X,
@@ -30,8 +33,13 @@ import {
   TrimPatternId,
 } from "@/services/armorRenderer";
 import {
+  invokeLoginYggdrasil,
+  invokeOpenExternalUrl,
+  invokePollMsDeviceLogin,
   invokeStartMsDeviceLogin,
+  loadPersistedState,
   MsDeviceCodeInfo,
+  savePersistedState,
 } from "@/services/launcherApi";
 import { cn } from "@/lib/utils";
 
@@ -46,8 +54,12 @@ export interface SavedSkinEntry {
 interface SkinStudioViewProps {
   accounts: AccountItem[];
   activeAccountId: string;
+  mirror: string;
   onSelectAccount: (id: string) => void;
   onAddOfflineAccount: (username: string) => void;
+  onAddOrUpdateAccount: (account: AccountItem) => void;
+  onDeleteAccount: (accountId: string) => void;
+  onRefreshMsAccount: (accountId: string) => Promise<void>;
   onUpdateAccountSkin: (
     accountId: string,
     patch: {
@@ -191,8 +203,12 @@ function CapeFrontThumb({ src, alt }: { src: string; alt: string }) {
 export function SkinStudioView({
   accounts,
   activeAccountId,
+  mirror,
   onSelectAccount,
   onAddOfflineAccount,
+  onAddOrUpdateAccount,
+  onDeleteAccount,
+  onRefreshMsAccount,
   onUpdateAccountSkin,
   onNotify,
 }: SkinStudioViewProps) {
@@ -214,7 +230,15 @@ export function SkinStudioView({
   const [shakeNonce, setShakeNonce] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [savedSkins, setSavedSkins] = useState<SavedSkinEntry[]>([]);
+  const [savedSkins, setSavedSkins] = useState<SavedSkinEntry[]>(() =>
+    loadPersistedState<SavedSkinEntry[]>("v4:savedSkins", [])
+  );
+
+  useEffect(() => {
+    savePersistedState("v4:savedSkins", savedSkins);
+  }, [savedSkins]);
+
+  const msPollNonceRef = useRef(0);
 
   // Edit panel draft
   const [draftModel, setDraftModel] = useState<"default" | "slim">(
@@ -232,6 +256,13 @@ export function SkinStudioView({
   const [offlineName, setOfflineName] = useState("");
   const [msDeviceCode, setMsDeviceCode] = useState<MsDeviceCodeInfo | null>(null);
   const [msLoading, setMsLoading] = useState(false);
+  const [msPolling, setMsPolling] = useState(false);
+  const [refreshingAccId, setRefreshingAccId] = useState<string | null>(null);
+  const [showYggdrasil, setShowYggdrasil] = useState(false);
+  const [yggServer, setYggServer] = useState("https://littleskin.cn/api/yggdrasil");
+  const [yggEmail, setYggEmail] = useState("");
+  const [yggPassword, setYggPassword] = useState("");
+  const [yggLoading, setYggLoading] = useState(false);
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -347,7 +378,7 @@ export function SkinStudioView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pb-8 items-start">
       {/* LEFT FIXED STICKY 3D CHARACTER STAGE */}
-      <section className="lg:col-span-4 lg:sticky lg:top-0 lg:h-[calc(100vh-148px)] min-h-[500px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 flex flex-col items-center justify-between gap-4 relative">
+      <section className="lg:col-span-5 lg:sticky lg:top-0 lg:h-[calc(100vh-148px)] min-h-[560px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 flex flex-col items-center justify-between gap-3 relative">
         <div className="w-full flex items-center justify-between">
           <div>
             <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
@@ -357,21 +388,21 @@ export function SkinStudioView({
           </div>
         </div>
 
-        {/* Floating Clickable Nametag (click to shake character!) + 3D WebGL Canvas */}
-        <div className="flex flex-col items-center justify-center flex-1 w-full py-2">
+        {/* Floating Clickable Nametag (click to shake character!) + Grounded 3D WebGL Stage */}
+        <div className="flex flex-col items-center justify-center flex-1 w-full py-1">
           <button
             type="button"
             onClick={() => setShakeNonce((n) => n + 1)}
             title="点击逗角色抖动"
-            className="px-3.5 py-1 bg-black/65 hover:bg-black/85 border border-white/15 hover:border-[var(--signal)] font-mono-tech text-sm font-bold text-white tracking-wide mb-1 cursor-pointer active:scale-95 transition-all select-none"
+            className="px-3.5 py-1 bg-black/70 hover:bg-black/85 border border-white/15 hover:border-[var(--signal)] font-mono-tech text-sm font-bold text-white tracking-wide mb-1 cursor-pointer active:scale-95 transition-all select-none"
           >
             {active.username}
           </button>
 
-          <div className="relative flex items-center justify-center">
+          <div className="relative flex items-center justify-center w-full">
             <SkinViewer3D
-              width={255}
-              height={325}
+              width={340}
+              height={430}
               skinDataUrl={currentSkinUrl}
               capeId={currentCapeId}
               model={currentModel}
@@ -380,14 +411,14 @@ export function SkinStudioView({
               shakeNonce={shakeNonce}
               autoRotate={false}
               interactive
-              zoom={0.9}
-              className="cursor-grab active:cursor-grabbing"
+              zoom={1.0}
+              className="cursor-grab active:cursor-grabbing max-w-full"
             />
           </div>
 
-          <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5 mt-1 select-none">
+          <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5 mt-0.5 select-none">
             <MoveHorizontal className="w-3.5 h-3.5" />
-            <span>拖动以 360° 旋转（背面可看披风）</span>
+            <span>左右拖动旋转视角（背面可看披风）</span>
           </div>
         </div>
 
@@ -421,7 +452,7 @@ export function SkinStudioView({
       </section>
 
       {/* RIGHT WORKSPACE AREA */}
-      <section className="lg:col-span-8 flex flex-col gap-4">
+      <section className="lg:col-span-7 flex flex-col gap-4">
         {/* Top Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-2.5">
           <div className="flex items-center gap-1">
@@ -896,7 +927,7 @@ export function SkinStudioView({
         {subPanel !== "edit" && subPanel !== "armor" && rightTab === "saved" && (
           <div className="space-y-3">
             <div className="text-xs font-bold text-[var(--text-secondary)]">
-              已保存皮肤 ({savedSkins.length})
+              已保存皮肤 ({savedSkins.length + (active.accountSkinDataUrl ? 1 : 0)})
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -916,8 +947,8 @@ export function SkinStudioView({
                 className={cn(
                   "h-64 border border-dashed flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors",
                   isDragging
-                    ? "border-[var(--signal)] bg-[var(--signal-soft)]"
-                    : "border-[var(--border-strong)] bg-[var(--bg-panel)] hover:border-[var(--signal)]"
+                    ? "border-[var(--trace)] bg-[var(--signal-soft)]"
+                    : "border-[var(--border-strong)] bg-[var(--bg-panel)] hover:border-[var(--trace)]"
                 )}
               >
                 <Plus className="w-7 h-7 text-[var(--text-muted)]" />
@@ -926,6 +957,56 @@ export function SkinStudioView({
                   点击或拖放 .PNG
                 </div>
               </div>
+
+              {/* Auto-preserved Account Original Skin (Microsoft / LittleSkin / Yggdrasil) */}
+              {active.accountSkinDataUrl && (
+                <div
+                  onClick={() => {
+                    onUpdateAccountSkin(active.id, {
+                      skinDataUrl: active.accountSkinDataUrl,
+                      skinModel: active.accountSkinModel ?? "default",
+                      capeId: active.accountCapeId,
+                      capeName: active.accountCapeId ? "账号原装披风" : undefined,
+                    });
+                    onNotify(`已恢复 ${active.username} 的账号原装皮肤与披风`);
+                  }}
+                  className={cn(
+                    "h-64 border bg-[var(--bg-panel)] flex flex-col items-center justify-between p-3 cursor-pointer transition-all relative overflow-hidden",
+                    active.skinDataUrl === active.accountSkinDataUrl
+                      ? "border-[var(--trace)] bg-[var(--signal-soft)]"
+                      : "border-[var(--border-hairline)] hover:border-[var(--border-strong)]"
+                  )}
+                >
+                  <span className="absolute top-2 left-2 px-1.5 py-0.5 bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono-tech text-[9px] text-[var(--text-secondary)]">
+                    {active.type === "authlib"
+                      ? active.serverName || "AUTHLIB"
+                      : active.type === "microsoft"
+                      ? "MSA"
+                      : "ORIGIN"}
+                  </span>
+                  {active.skinDataUrl === active.accountSkinDataUrl && (
+                    <span className="absolute top-2 right-2 px-1.5 py-0.5 bg-[var(--signal)] text-[var(--signal-ink)] font-mono-tech text-[9px] font-bold">
+                      USING
+                    </span>
+                  )}
+                  <div className="flex-1 flex items-center justify-center overflow-hidden">
+                    <SkinViewer3D
+                      width={150}
+                      height={185}
+                      skinDataUrl={active.accountSkinDataUrl}
+                      capeId={active.accountCapeId}
+                      model={active.accountSkinModel ?? "default"}
+                      animate={false}
+                      autoRotate={false}
+                      interactive={false}
+                      zoom={0.95}
+                    />
+                  </div>
+                  <div className="w-full text-center text-xs font-bold truncate pt-1">
+                    {active.username} · 原装皮肤
+                  </div>
+                </div>
+              )}
 
               {savedSkins.map((skin) => {
                 const isEquipped = skin.skinDataUrl === active.skinDataUrl;
@@ -1070,11 +1151,44 @@ export function SkinStudioView({
                           </div>
                         </div>
                       </div>
-                      {selected && (
-                        <span className="font-mono-tech text-[11px] font-bold flex items-center gap-1">
-                          <Check className="w-3.5 h-3.5" /> ACTIVE
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {selected && (
+                          <span className="font-mono-tech text-[11px] font-bold flex items-center gap-1 text-[var(--signal)]">
+                            <Check className="w-3.5 h-3.5" /> ACTIVE
+                          </span>
+                        )}
+                        {acc.type === "microsoft" && acc.refreshToken && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRefreshingAccId(acc.id);
+                              onRefreshMsAccount(acc.id).finally(() =>
+                                setRefreshingAccId(null)
+                              );
+                            }}
+                            disabled={refreshingAccId === acc.id}
+                            title="静默续期微软令牌"
+                            className="w-7 h-7 border border-[var(--border-hairline)] hover:border-[var(--signal)] flex items-center justify-center cursor-pointer"
+                          >
+                            <RefreshCw
+                              className={cn(
+                                "w-3.5 h-3.5",
+                                refreshingAccId === acc.id && "animate-spin"
+                              )}
+                            />
+                          </button>
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteAccount(acc.id);
+                          }}
+                          title="移除此账号"
+                          className="w-7 h-7 border border-[var(--border-hairline)] hover:border-rose-500 hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })
@@ -1087,64 +1201,251 @@ export function SkinStudioView({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
-                  disabled={msLoading}
+                  disabled={msLoading || msPolling}
                   onClick={async () => {
                     setMsLoading(true);
                     try {
                       const info = await invokeStartMsDeviceLogin();
-                      if (info) {
-                        setMsDeviceCode(info);
-                        onNotify(`已获取微软设备码：${info.user_code}`);
-                      } else {
-                        onNotify("请在原生桌面窗口 (lumina-launcher.exe) 中发起微软正版登录");
+                      if (!info) {
+                        onNotify("请在原生桌面窗口中发起微软正版登录");
+                        return;
+                      }
+                      setMsDeviceCode(info);
+                      setMsLoading(false);
+                      setMsPolling(true);
+                      const pollNonce = ++msPollNonceRef.current;
+                      navigator.clipboard?.writeText(info.user_code).catch(() => {});
+                      invokeOpenExternalUrl(info.verification_uri).catch(() => {});
+                      onNotify(`已复制设备码 ${info.user_code} 并打开浏览器验证页`);
+                      const profile = await invokePollMsDeviceLogin({
+                        deviceCode: info.device_code,
+                        intervalSecs: info.interval || 5,
+                        expiresInSecs: info.expires_in || 600,
+                      });
+                      if (pollNonce !== msPollNonceRef.current) return;
+                      if (profile) {
+                        const modelVal = profile.skin_model === "slim" ? "slim" : "default";
+                        onAddOrUpdateAccount({
+                          id: `ms-${profile.uuid || profile.username}`,
+                          username: profile.username,
+                          uuid: profile.uuid,
+                          type: "microsoft",
+                          accessToken: profile.access_token,
+                          refreshToken: profile.refresh_token ?? undefined,
+                          expiresAtMs: profile.expires_at_ms ?? undefined,
+                          skinPrimary: "#10b981",
+                          skinSecondary: "#064e3b",
+                          skinEyes: "#ffffff",
+                          skinDataUrl: profile.skin_url ?? undefined,
+                          skinModel: modelVal,
+                          capeId: profile.cape_url ?? undefined,
+                          capeName: profile.cape_url ? "正版披风" : undefined,
+                          accountSkinDataUrl: profile.skin_url ?? undefined,
+                          accountSkinModel: modelVal,
+                          accountCapeId: profile.cape_url ?? undefined,
+                        });
+                        setMsDeviceCode(null);
+                        onNotify(`微软正版登录成功：${profile.username}`);
                       }
                     } catch (err) {
-                      onNotify(`请求微软登录失败：${String(err)}`);
+                      onNotify(`微软登录提示：${String(err)}`);
                     } finally {
                       setMsLoading(false);
+                      setMsPolling(false);
                     }
                   }}
-                  className="h-10 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-10 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  {msLoading ? "请求设备码中..." : "微软正版登录"}
+                  {msLoading || msPolling ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4" />
+                  )}
+                  {msLoading
+                    ? "请求设备码中..."
+                    : msPolling
+                    ? "等待浏览器授权..."
+                    : "微软正版登录"}
                 </button>
                 <button
-                  onClick={() => onNotify("外置登录 (LittleSkin / Authlib-Injector) 配置")}
-                  className="h-10 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={() => setShowYggdrasil((v) => !v)}
+                  className={cn(
+                    "h-10 border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors",
+                    showYggdrasil
+                      ? "border-[var(--signal)] bg-[var(--signal-soft)]"
+                      : "border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+                  )}
                 >
                   <Globe className="w-4 h-4" />
                   外置登录 (LittleSkin)
                 </button>
               </div>
               {msDeviceCode && (
-                <div className="p-3.5 border border-[var(--signal)] bg-[var(--bg-canvas)] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">
-                      MICROSOFT OAUTH2 DEVICE CODE // 请在浏览器输入下方代码
+                <div className="p-3.5 border border-[var(--trace)] bg-[var(--bg-canvas)] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[10px] font-mono-tech text-[var(--text-muted)]">
+                        MICROSOFT OAUTH2 DEVICE CODE // 请在浏览器输入下方代码
+                      </div>
+                      <div className="text-lg font-mono-tech font-extrabold tracking-widest mt-0.5">
+                        {msDeviceCode.user_code}
+                      </div>
+                      <div className="text-[10px] font-mono-tech text-[var(--text-muted)] mt-0.5">
+                        {msDeviceCode.verification_uri}
+                      </div>
                     </div>
-                    <div className="text-lg font-mono-tech font-extrabold tracking-widest mt-0.5">
-                      {msDeviceCode.user_code}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(msDeviceCode.user_code);
+                          onNotify(`已复制设备码：${msDeviceCode.user_code}`);
+                        }}
+                        className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs cursor-pointer"
+                      >
+                        复制代码
+                      </button>
+                      <button
+                        onClick={async () => {
+                          try {
+                            await invokeOpenExternalUrl(msDeviceCode.verification_uri);
+                            onNotify("已在默认浏览器打开微软验证页面");
+                          } catch (err) {
+                            onNotify(`打开浏览器失败：${String(err)}`);
+                          }
+                        }}
+                        className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center cursor-pointer"
+                      >
+                        前往验证页面
+                      </button>
+                      <button
+                        onClick={() => {
+                          msPollNonceRef.current += 1;
+                          setMsPolling(false);
+                          setMsDeviceCode(null);
+                          onNotify("已取消微软登录等待");
+                        }}
+                        className="h-8 px-2.5 border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] text-xs text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        取消
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  {msPolling && (
+                    <div className="text-[11px] font-mono-tech text-emerald-500 flex items-center gap-1.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      正在自动轮询微软授权并换取 XBL → XSTS → Minecraft 令牌...
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showYggdrasil && (
+                <div className="p-4 border border-[var(--border-strong)] bg-[var(--bg-canvas)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-mono-tech font-bold">
+                      AUTHLIB-INJECTOR // YGGDRASIL 外置登录
+                    </div>
                     <button
-                      onClick={() => {
-                        navigator.clipboard?.writeText(msDeviceCode.user_code);
-                        onNotify(`已复制设备码：${msDeviceCode.user_code}`);
-                      }}
-                      className="h-8 px-3 border border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-xs cursor-pointer"
+                      onClick={() => setYggServer("https://littleskin.cn/api/yggdrasil")}
+                      className="text-[10px] font-mono-tech text-[var(--signal)] hover:underline cursor-pointer"
                     >
-                      复制代码
+                      填充 LittleSkin 官方节点
                     </button>
-                    <a
-                      href={msDeviceCode.verification_uri}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="h-8 px-3 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center"
+                  </div>
+                  <input
+                    type="text"
+                    value={yggServer}
+                    onChange={(e) => setYggServer(e.target.value)}
+                    placeholder="认证服务器地址 (如 https://littleskin.cn/api/yggdrasil)"
+                    className="w-full h-9 px-3 text-xs font-mono-tech bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={yggEmail}
+                      onChange={(e) => setYggEmail(e.target.value)}
+                      placeholder="邮箱 / 用户名"
+                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                    />
+                    <input
+                      type="password"
+                      value={yggPassword}
+                      onChange={(e) => setYggPassword(e.target.value)}
+                      placeholder="密码"
+                      className="h-9 px-3 text-xs bg-[var(--bg-panel)] border border-[var(--border-hairline)] focus:outline-none focus:border-[var(--signal)]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-[var(--text-muted)]">
+                      登录时将自动拉取 authlib-injector.jar 至 .lumina/
+                    </span>
+                    <button
+                      disabled={yggLoading}
+                      onClick={async () => {
+                        if (!yggServer.trim() || !yggEmail.trim() || !yggPassword) {
+                          onNotify("请完整填写认证服务器、邮箱与密码");
+                          return;
+                        }
+                        setYggLoading(true);
+                        try {
+                          const res = await invokeLoginYggdrasil({
+                            apiRoot: yggServer.trim(),
+                            username: yggEmail.trim(),
+                            password: yggPassword,
+                            mirror,
+                          });
+                          if (!res) {
+                            onNotify("请在原生桌面窗口中发起外置登录");
+                            return;
+                          }
+                          const hostLabel =
+                            res.server_name ||
+                            (() => {
+                              try {
+                                return new URL(res.server_url).hostname;
+                              } catch {
+                                return res.server_url;
+                              }
+                            })();
+                          const yggModel = res.skin_model === "slim" ? "slim" : "default";
+                          onAddOrUpdateAccount({
+                            id: `ygg-${res.selected_profile.id}`,
+                            username: res.selected_profile.name,
+                            uuid: res.selected_profile.id,
+                            type: "authlib",
+                            serverName: hostLabel,
+                            serverUrl: res.server_url,
+                            accessToken: res.access_token,
+                            clientToken: res.client_token,
+                            skinPrimary: "#38bdf8",
+                            skinSecondary: "#0c4a6e",
+                            skinEyes: "#ffffff",
+                            skinDataUrl: res.skin_url ?? undefined,
+                            skinModel: yggModel,
+                            capeId: res.cape_url ?? undefined,
+                            capeName: res.cape_url ? `${hostLabel} 披风` : undefined,
+                            accountSkinDataUrl: res.skin_url ?? undefined,
+                            accountSkinModel: yggModel,
+                            accountCapeId: res.cape_url ?? undefined,
+                          });
+                          setYggPassword("");
+                          setShowYggdrasil(false);
+                          onNotify(
+                            `外置登录成功：${res.selected_profile.name} (${hostLabel})${
+                              res.skin_url ? " · 已同步皮肤" : ""
+                            }${res.cape_url ? "与披风" : ""}`
+                          );
+                        } catch (err) {
+                          onNotify(String(err));
+                        } finally {
+                          setYggLoading(false);
+                        }
+                      }}
+                      className="h-8.5 px-4 chamfer-sm bg-[var(--signal)] text-[var(--signal-ink)] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      前往验证页面
-                    </a>
+                      {yggLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {yggLoading ? "认证与下载组件中..." : "立即登录"}
+                    </button>
                   </div>
                 </div>
               )}

@@ -177,9 +177,10 @@ export function InstancesView({
               </div>
             </div>
             <div className="font-mono-tech text-xs text-zinc-200 border border-white/15 bg-black/45 px-3.5 py-2 shrink-0">
-              RAM ALLOC: {detailInstance.memoryMb / 1024} GB · {detailInstance.modCount} MODS
+              RAM ALLOC: {detailInstance.memoryMb / 1024} GB │ {detailInstance.modCount} MODS
             </div>
           </div>
+          <div className="ef-tricolor-strip absolute inset-x-0 bottom-0 z-10" />
         </div>
 
         {/* Architectural Inline Tabs */}
@@ -209,7 +210,7 @@ export function InstancesView({
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
                 {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--signal)]" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--trace)]" />
                 )}
               </button>
             );
@@ -302,7 +303,7 @@ export function InstancesView({
             </div>
 
             {detailInstance.mods.length === 0 ? (
-              <div className="p-10 text-center border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] space-y-2">
+              <div className="p-10 text-center border border-[var(--border-hairline)] bg-[var(--bg-panel)] ef-hatch space-y-2">
                 <div className="text-xs font-mono-tech text-[var(--text-muted)]">
                   EMPTY SLOTS // 当前实例未装载模组
                 </div>
