@@ -1,4 +1,5 @@
 use crate::downloader::DOWNLOAD_CLIENT;
+use crate::launcher::get_lumina_root;
 use crate::models::{MirrorLatency, VersionManifest};
 use std::time::{Duration, Instant};
 
@@ -62,32 +63,57 @@ pub async fn ping_all_mirrors() -> Vec<MirrorLatency> {
 }
 
 pub async fn fetch_version_manifest(mirror: &str) -> Result<VersionManifest, String> {
-    let primary = if mirror == "BMCLAPI" {
-        BMCLAPI_MANIFEST
+    let urls = if mirror == "BMCLAPI" {
+        [BMCLAPI_MANIFEST, OFFICIAL_MANIFEST, BMCLAPI_MANIFEST, OFFICIAL_MANIFEST]
     } else {
-        OFFICIAL_MANIFEST
+        [OFFICIAL_MANIFEST, BMCLAPI_MANIFEST, OFFICIAL_MANIFEST, BMCLAPI_MANIFEST]
     };
 
-    match DOWNLOAD_CLIENT
-        .get(primary)
-        .timeout(Duration::from_secs(12))
-        .send()
-        .await
-    {
-        Ok(resp) if resp.status().is_success() => resp
-            .json::<VersionManifest>()
-            .await
-            .map_err(|e| format!("解析版本清单失败: {e}")),
-        _ => DOWNLOAD_CLIENT
-            .get(OFFICIAL_MANIFEST)
-            .timeout(Duration::from_secs(12))
+    let cache_path = get_lumina_root()
+        .join("cache")
+        .join("version_manifest_v2.json");
+
+    let mut last_err = String::new();
+    for (idx, url) in urls.iter().enumerate() {
+        if idx > 0 {
+            tokio::time::sleep(Duration::from_millis(300 * idx as u64)).await;
+        }
+        match DOWNLOAD_CLIENT
+            .get(*url)
+            .timeout(Duration::from_secs(15))
             .send()
             .await
-            .map_err(|e| format!("拉取官方版本清单失败: {e}"))?
-            .json::<VersionManifest>()
-            .await
-            .map_err(|e| format!("解析官方版本清单失败: {e}")),
+        {
+            Ok(resp) if resp.status().is_success() => match resp.text().await {
+                Ok(text) => match serde_json::from_str::<VersionManifest>(&text) {
+                    Ok(manifest) => {
+                        if let Some(parent) = cache_path.parent() {
+                            let _ = tokio::fs::create_dir_all(parent).await;
+                        }
+                        let _ = tokio::fs::write(&cache_path, &text).await;
+                        return Ok(manifest);
+                    }
+                    Err(e) => last_err = format!("解析版本清单失败: {e}"),
+                },
+                Err(e) => last_err = format!("读取版本清单响应失败: {e}"),
+            },
+            Ok(resp) => {
+                last_err = format!("版本清单接口返回 HTTP {} ({url})", resp.status());
+            }
+            Err(e) => {
+                last_err = format!("网络请求失败 ({url}): {e}");
+            }
+        }
     }
+
+    // Fallback to last cached manifest on disk if all live attempts failed
+    if let Ok(cached_text) = tokio::fs::read_to_string(&cache_path).await {
+        if let Ok(manifest) = serde_json::from_str::<VersionManifest>(&cached_text) {
+            return Ok(manifest);
+        }
+    }
+
+    Err(format!("拉取版本清单失败: {last_err}"))
 }
 
 #[cfg(test)]
