@@ -1,0 +1,38 @@
+name: Bug 反馈 / Bug Report
+description: 反馈启动器崩溃、安装失败、登录异常或界面问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Axis 版本 / Version
+      placeholder: 例如 v0.4.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统 / OS
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Description & Steps
+      placeholder: 请简述问题现象及复现步骤...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志 / Logs（请注意隐藏账号 Token 或密码）
+      placeholder: 可粘贴「06 日志」中的关键报错信息
+      render: text
+    validations:
+      required: false
