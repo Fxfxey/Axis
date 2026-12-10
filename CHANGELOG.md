@@ -4,6 +4,44 @@
 
 ---
 
+## Axis 0.4.5
+
+发布日期 / Published: 2026-12-10
+
+### 中文
+
+#### 新增
+- 为加载器 Maven 坐标、本地 Mod 元信息解析、镜像重写、实例路径校验与日志脱敏补齐 Rust 单元测试。
+- 新增公开仓库治理文件（Issue 表单模板、`SECURITY.md`、`CHANGELOG.md`）与 GitHub Actions CI 工作流。
+
+#### 变更
+- 统一 Rust 后端所有模块复用全局 HTTP 连接池（移除局部重复构建客户端）。
+- 全站浅色模式非填充边框与文字统一改用高对比度墨线（`--trace`），并移除剩余的 `backdrop-blur` 与单选圆点样式。
+- 将「联机隧道」页面在真实 P2P 后端就绪前调整为规划中状态，移除模拟房间号与延迟展示；崩溃诊断卡片改为符合主题规范的强调色样式。
+
+#### 修复
+- 修复 Windows 打开外部链接存在命令注入风险的问题，改用 `Url` 校验与 `rundll32` 安全拉起浏览器。
+- 修复实例目录解析、Mod 下载文件名及 Forge/NeoForge 安装器解包过程中的路径穿越（Zip Slip）隐患。
+- 修复游戏进程实时日志可能透出 `accessToken` 及 OAuth2 报错直接返回原始响应体的问题。
+
+### English
+
+#### Added
+- Added Rust unit tests for Maven coordinate resolution, Mod metadata parsing, mirror rewriting, instance path sanitization, and log redaction.
+- Added repository governance files (Issue templates, `SECURITY.md`, `CHANGELOG.md`) and a GitHub Actions CI workflow.
+
+#### Changed
+- Unified all Rust backend modules to share a single global HTTP connection pool.
+- Replaced light-mode yellow borders/text with high-contrast `--trace` ink across all views, and removed remaining `backdrop-blur` and rounded radio dots.
+- Replaced mock room codes and fake latency in the Multiplayer view with an honest planned-status notice, and aligned crash diagnostic banners with theme rules.
+
+#### Fixed
+- Fixed potential Windows shell command injection when opening external URLs by validating with `Url` and launching via `rundll32`.
+- Fixed path traversal and Zip Slip risks in instance directory resolution, Mod downloads, and Forge/NeoForge installer extraction.
+- Redacted active `accessToken` values from emitted game logs and sanitized OAuth2 error messages.
+
+---
+
 ## Axis 0.4.0
 
 发布日期 / Published: 2026-12-10
