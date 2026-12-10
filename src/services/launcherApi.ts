@@ -741,6 +741,7 @@ export async function invokeNativeLaunch(req: {
   authlib_server?: string;
   external_dir_path?: string;
   mirror?: string;
+  game_language?: string;
 }): Promise<number | null> {
   if (!isTauriRuntime()) return null;
   return tauriInvoke<number>("launch_instance", { req });

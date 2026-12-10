@@ -1,5 +1,6 @@
-import { Minus, Moon, Search, Square, Sun, X } from "lucide-react";
+import { Minus, Monitor, Moon, Search, Square, Sun, X } from "lucide-react";
 import { AccountItem } from "@/data/mockData";
+import { ThemeMode, UI_TEXT, UiLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export type NavTab =
@@ -16,22 +17,13 @@ interface TopRulerBarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   activeAccount: AccountItem | null;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
+  themeMode: ThemeMode;
+  onCycleThemeMode: () => void;
+  uiLanguage: UiLanguage;
   searchQuery: string;
   onSearchChange: (v: string) => void;
   hasWarningLog: boolean;
 }
-
-const RULER_TABS: { id: NavTab; code: string; label: string }[] = [
-  { id: "home", code: "01", label: "指挥台" },
-  { id: "instances", code: "02", label: "实例库" },
-  { id: "discover", code: "03", label: "资源库" },
-  { id: "screenshots", code: "04", label: "影像档" },
-  { id: "multiplayer", code: "05", label: "联机" },
-  { id: "console", code: "06", label: "日志" },
-  { id: "settings", code: "07", label: "系统" },
-];
 
 async function handleWindowAction(action: "minimize" | "toggleMaximize" | "close") {
   try {
@@ -49,12 +41,23 @@ export function TopRulerBar({
   activeTab,
   onSelectTab,
   activeAccount,
-  theme,
-  onToggleTheme,
+  themeMode,
+  onCycleThemeMode,
+  uiLanguage,
   searchQuery,
   onSearchChange,
   hasWarningLog,
 }: TopRulerBarProps) {
+  const t = UI_TEXT[uiLanguage];
+  const tabs: { id: NavTab; label: string }[] = [
+    { id: "home", label: t.navHome },
+    { id: "instances", label: t.navInstances },
+    { id: "discover", label: t.navDiscover },
+    { id: "screenshots", label: t.navScreenshots },
+    { id: "multiplayer", label: t.navMultiplayer },
+    { id: "console", label: t.navConsole },
+    { id: "settings", label: t.navSettings },
+  ];
   return (
     <div className="shrink-0 z-30 select-none">
       <header
@@ -79,7 +82,7 @@ export function TopRulerBar({
 
         {/* Center Industrial Ruler Navigation */}
         <nav className="flex items-stretch overflow-x-auto lumina-scroll">
-          {RULER_TABS.map((tab) => {
+          {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -115,7 +118,7 @@ export function TopRulerBar({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="检索模组 / 整合包..."
+                placeholder={t.searchPlaceholder}
                 className="w-full h-7 pl-7 pr-2 text-[11px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--trace)] transition-colors"
               />
             </div>
@@ -165,27 +168,40 @@ export function TopRulerBar({
               </>
             ) : (
               <div className="text-left leading-tight">
-                <div className="text-[11px] font-semibold">未登录</div>
+                <div className="text-[11px] font-semibold">{t.notLoggedIn}</div>
                 <div
                   className={cn(
                     "text-[9px] font-mono-tech",
                     activeTab === "accounts" ? "text-[var(--signal-ink)]/75" : "text-[var(--text-muted)]"
                   )}
                 >
-                  点击添加账号
+                  {t.clickAddAccount}
                 </div>
               </div>
             )}
           </button>
 
-          {/* Theme Switcher */}
+          {/* Theme Switcher (Cycles System -> Light -> Dark) */}
           <button
-            onClick={onToggleTheme}
+            onClick={onCycleThemeMode}
             className="h-full px-3 border-l border-[var(--border-hairline)] flex items-center gap-1.5 text-[11px] font-mono-tech text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            title="切换 深碳黑 / 工业冷白"
+            title="切换主题模式（跟随系统 / 工业冷白 / 深碳黑）"
+            aria-label="切换主题模式"
           >
-            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span className="hidden xl:inline">{theme === "dark" ? "浅纸" : "深碳"}</span>
+            {themeMode === "system" ? (
+              <Monitor className="w-3.5 h-3.5" />
+            ) : themeMode === "dark" ? (
+              <Moon className="w-3.5 h-3.5" />
+            ) : (
+              <Sun className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden xl:inline">
+              {themeMode === "system"
+                ? t.themeShortSystem
+                : themeMode === "dark"
+                ? t.themeShortDark
+                : t.themeShortLight}
+            </span>
           </button>
 
           {/* Window Controls */}

@@ -27,6 +27,12 @@ import {
   InstallPipelineSpec,
 } from "@/components/InstallPipelineModal";
 import {
+  GameLanguageOption,
+  resolveEffectiveGameLang,
+  ThemeMode,
+  UiLanguage,
+} from "@/lib/i18n";
+import {
   ImportedDotMcVersion,
   invokeBackupInstanceSave,
   invokeCheckModUpdates,
@@ -111,8 +117,24 @@ function nowTime() {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    loadPersistedState("v3:theme", "dark")
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const saved = loadPersistedState<string>("v3:theme", "system");
+    return saved === "dark" || saved === "light" || saved === "system" ? saved : "system";
+  });
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : true
+  );
+  const resolvedTheme: "dark" | "light" =
+    themeMode === "system" ? (systemPrefersDark ? "dark" : "light") : themeMode;
+
+  const [uiLanguage, setUiLanguage] = useState<UiLanguage>(() => {
+    const saved = loadPersistedState<string>("v4:uiLanguage", "zh-CN");
+    return saved === "en-US" ? "en-US" : "zh-CN";
+  });
+  const [gameLanguage, setGameLanguage] = useState<GameLanguageOption>(() =>
+    loadPersistedState<GameLanguageOption>("v4:gameLanguage", "auto")
   );
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [searchQuery, setSearchQuery] = useState("");
@@ -180,7 +202,9 @@ export default function App() {
 
       const [diskSettings, diskInstances, diskAccounts] = await Promise.all([
         invokeLoadConfigFile<{
-          theme?: "dark" | "light";
+          theme?: ThemeMode;
+          uiLanguage?: UiLanguage;
+          gameLanguage?: GameLanguageOption;
           mirror?: string;
           selectedInstanceId?: string;
           activeAccountId?: string;
@@ -192,7 +216,19 @@ export default function App() {
       if (!activeFlag) return;
 
       if (diskSettings) {
-        if (diskSettings.theme) setTheme(diskSettings.theme);
+        if (
+          diskSettings.theme === "system" ||
+          diskSettings.theme === "dark" ||
+          diskSettings.theme === "light"
+        ) {
+          setThemeMode(diskSettings.theme);
+        }
+        if (diskSettings.uiLanguage === "zh-CN" || diskSettings.uiLanguage === "en-US") {
+          setUiLanguage(diskSettings.uiLanguage);
+        }
+        if (diskSettings.gameLanguage) {
+          setGameLanguage(diskSettings.gameLanguage);
+        }
         if (diskSettings.mirror) setMirror(diskSettings.mirror);
         if (diskSettings.selectedInstanceId !== undefined)
           setSelectedInstanceId(diskSettings.selectedInstanceId);
@@ -200,7 +236,9 @@ export default function App() {
           setActiveAccountId(diskSettings.activeAccountId);
       } else {
         await invokeSaveConfigFile("settings", {
-          theme,
+          theme: themeMode,
+          uiLanguage,
+          gameLanguage,
           mirror,
           selectedInstanceId,
           activeAccountId,
@@ -239,18 +277,32 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Listen to OS light/dark theme changes in real time for "system" mode
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("dark", "light");
-    root.classList.add(theme);
+    root.classList.add(resolvedTheme);
+    root.lang = uiLanguage;
     const timer = window.setTimeout(() => {
-      savePersistedState("v3:theme", theme);
+      savePersistedState("v3:theme", themeMode);
+      savePersistedState("v4:uiLanguage", uiLanguage);
+      savePersistedState("v4:gameLanguage", gameLanguage);
       savePersistedState("v3:mirror", mirror);
       savePersistedState("v3:selectedInstanceId", selectedInstanceId);
       savePersistedState("v3:activeAccountId", activeAccountId);
       if (diskConfigReady) {
         invokeSaveConfigFile("settings", {
-          theme,
+          theme: themeMode,
+          uiLanguage,
+          gameLanguage,
           mirror,
           selectedInstanceId,
           activeAccountId,
@@ -258,7 +310,16 @@ export default function App() {
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [theme, mirror, selectedInstanceId, activeAccountId, diskConfigReady]);
+  }, [
+    themeMode,
+    resolvedTheme,
+    uiLanguage,
+    gameLanguage,
+    mirror,
+    selectedInstanceId,
+    activeAccountId,
+    diskConfigReady,
+  ]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -529,6 +590,7 @@ export default function App() {
         authlib_server: activeAccount?.serverUrl || activeAccount?.serverName,
         external_dir_path: target.externalDirPath,
         mirror,
+        game_language: resolveEffectiveGameLang(gameLanguage, uiLanguage),
       });
     })()
       .then((pid) => {
@@ -748,8 +810,13 @@ export default function App() {
           if (tab !== "instances") setDetailInstanceId(null);
         }}
         activeAccount={activeAccount}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        themeMode={themeMode}
+        onCycleThemeMode={() =>
+          setThemeMode((m) =>
+            m === "system" ? "light" : m === "light" ? "dark" : "system"
+          )
+        }
+        uiLanguage={uiLanguage}
         searchQuery={searchQuery}
         onSearchChange={handleSearchChange}
         hasWarningLog={logs.some((l) => l.level === "WARN" || l.level === "ERROR")}
@@ -1195,6 +1262,27 @@ export default function App() {
               javas={javas}
               installingJavaId={installingJavaId}
               configDir={configDir}
+              themeMode={themeMode}
+              onChangeThemeMode={(m) => {
+                setThemeMode(m);
+                notify(
+                  m === "system"
+                    ? "已切换为跟随系统主题"
+                    : m === "dark"
+                    ? "已切换为深碳黑主题"
+                    : "已切换为工业冷白主题"
+                );
+              }}
+              uiLanguage={uiLanguage}
+              onChangeUiLanguage={(lang) => {
+                setUiLanguage(lang);
+                notify(lang === "en-US" ? "Switched UI language to English" : "已切换界面语言为简体中文");
+              }}
+              gameLanguage={gameLanguage}
+              onChangeGameLanguage={(lang) => {
+                setGameLanguage(lang);
+                notify(`默认游戏语言已设为：${lang === "auto" ? "跟随启动器语言" : lang}`);
+              }}
               onRescanJavas={async () => {
                 const list = await scanLocalJavaRuntimes();
                 setJavas(list);
@@ -1275,8 +1363,12 @@ export default function App() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         instances={instances}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        theme={resolvedTheme}
+        onToggleTheme={() =>
+          setThemeMode((m) =>
+            m === "system" ? (resolvedTheme === "dark" ? "light" : "dark") : m === "dark" ? "light" : "dark"
+          )
+        }
         onSelectTab={(tab) => {
           setActiveTab(tab);
           if (tab !== "instances") setDetailInstanceId(null);

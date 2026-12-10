@@ -28,6 +28,13 @@ import {
   invokeOpenLocalFolder,
   resolveLocalAssetUrl,
 } from "@/services/launcherApi";
+import {
+  GAME_LANGUAGE_CHOICES,
+  GameLanguageOption,
+  ThemeMode,
+  UI_TEXT,
+  UiLanguage,
+} from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /* ==================== 1. Screenshots Archive ==================== */
@@ -594,6 +601,12 @@ export function SettingsView({
   javas,
   installingJavaId,
   configDir,
+  themeMode,
+  onChangeThemeMode,
+  uiLanguage,
+  onChangeUiLanguage,
+  gameLanguage,
+  onChangeGameLanguage,
   onInstallJava,
   onRescanJavas,
   mirror,
@@ -603,12 +616,19 @@ export function SettingsView({
   javas: JavaRuntime[];
   installingJavaId?: string | null;
   configDir?: string | null;
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
+  uiLanguage: UiLanguage;
+  onChangeUiLanguage: (lang: UiLanguage) => void;
+  gameLanguage: GameLanguageOption;
+  onChangeGameLanguage: (lang: GameLanguageOption) => void;
   onInstallJava: (id: string) => void;
   onRescanJavas: () => void;
   mirror: string;
   onChangeMirror: (m: string) => void;
   onNotify: (msg: string) => void;
 }) {
+  const t = UI_TEXT[uiLanguage];
   const [testing, setTesting] = useState(false);
   const [latencies, setLatencies] = useState<Record<string, string>>({
     BMCLAPI: "待测速",
@@ -638,10 +658,97 @@ export function SettingsView({
     <div className="space-y-5 pb-8 max-w-3xl">
       <div className="border-b border-[var(--border-hairline)] pb-4">
         <div className="font-mono-tech text-[10px] text-[var(--text-muted)] tracking-widest">
-          07 // SYSTEM & RUNTIME CONFIGURATION
+          07 // SYSTEM &amp; RUNTIME CONFIGURATION
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">系统设置</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight mt-0.5">{t.settingsTitle}</h1>
       </div>
+
+      {/* Appearance & Launcher Language */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-5">
+        <div>
+          <h2 className="text-sm font-bold">{t.appearanceSection}</h2>
+        </div>
+
+        {/* Theme Mode: System / Dark / Light */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold">{t.themeLabel}</div>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">{t.themeDesc}</p>
+          </div>
+          <div className="flex border border-[var(--border-strong)] bg-[var(--bg-canvas)]">
+            {(
+              [
+                { id: "system" as const, label: t.themeSystem },
+                { id: "dark" as const, label: t.themeDark },
+                { id: "light" as const, label: t.themeLight },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => onChangeThemeMode(opt.id)}
+                className={cn(
+                  "h-8.5 px-3.5 text-xs font-medium transition-colors cursor-pointer",
+                  themeMode === opt.id
+                    ? "bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Launcher UI Language */}
+        <div className="pt-4 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold">{t.uiLangLabel}</div>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">{t.uiLangDesc}</p>
+          </div>
+          <div className="flex border border-[var(--border-strong)] bg-[var(--bg-canvas)]">
+            {(
+              [
+                { id: "zh-CN" as const, label: "简体中文" },
+                { id: "en-US" as const, label: "English" },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => onChangeUiLanguage(opt.id)}
+                className={cn(
+                  "h-8.5 px-3.5 text-xs font-medium transition-colors cursor-pointer",
+                  uiLanguage === opt.id
+                    ? "bg-[var(--signal)] text-[var(--signal-ink)] font-bold"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Default Game Language (First Launch options.txt) */}
+      <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-3">
+        <div>
+          <h2 className="text-sm font-bold">{t.gameLangSection}</h2>
+          <div className="text-xs font-semibold mt-2">{t.gameLangLabel}</div>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">{t.gameLangDesc}</p>
+        </div>
+        <select
+          value={gameLanguage}
+          onChange={(e) => onChangeGameLanguage(e.target.value as GameLanguageOption)}
+          aria-label={t.gameLangLabel}
+          className="w-full h-9.5 px-3 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--trace)]"
+        >
+          {GAME_LANGUAGE_CHOICES.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      </section>
 
       {/* Mirror Speed Benchmark */}
       <section className="border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-5 space-y-4">
